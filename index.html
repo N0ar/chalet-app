@@ -122,6 +122,14 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
 .cal-grid.price .day.per small{ color:#8a5a26; font-weight:650; }
 .stay.old{ opacity:.55; }
 .cal-free{ color:var(--mute); font-size:14px; padding:4px 4px 8px; }
+.resa{ font-size:14px; line-height:1.4; padding:4px 0 2px; }
+.resa.option{ color:var(--wood); } .resa.expiree{ color:var(--bad); font-weight:600; }
+.list .p small.bad{ color:var(--bad); background:#f7e1dd; }
+.ta,.in1{ display:block; width:100%; box-sizing:border-box; border:1px solid var(--line); border-radius:10px; padding:10px; font:inherit; font-size:15px; line-height:1.4; background:var(--card); color:var(--ink); margin-top:8px; }
+.ta{ min-height:210px; resize:vertical; }
+.sheet .in{ max-height:92vh; overflow:auto; }
+.sheet .to{ color:var(--lake); font-weight:600; margin-top:6px; }
+.btn.small{ padding:11px; font-size:15px; margin-top:10px; }
 </style>
 </head>
 <body>
@@ -137,6 +145,15 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
   <!-- Formulaire -->
   <section class="view" id="v-form">
     <form id="form" autocomplete="off" novalidate>
+      <div id="resaBox" hidden>
+        <h2>Réservation</h2>
+        <div class="card">
+          <div class="resa" id="resaTxt"></div>
+          <button class="btn sec small" type="button" id="optBtn" hidden></button>
+          <div class="f col"><label for="msgType">Message à préparer</label><select id="msgType"></select></div>
+          <button class="btn sec small" type="button" id="msgBtn">Préparer le message</button>
+        </div>
+      </div>
       <div id="suiviBox" hidden>
         <h2>Suivi <i id="suiviPct"></i></h2>
         <div class="card" id="suivi"></div>
@@ -158,6 +175,7 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
         <div class="f col"><label for="pays">Pays</label><input id="pays" data-k="loc.pays"></div>
         <div class="f col"><label for="tel">Téléphone</label><input id="tel" type="tel" data-k="loc.tel" placeholder="+33 6 …"></div>
         <div class="f col"><label for="email">E-mail</label><input id="email" type="email" inputmode="email" autocapitalize="off" data-k="loc.email" placeholder="nom@exemple.fr"></div>
+        <div class="f"><label for="langue">Langue des messages</label><select id="langue" data-k="langue"><option value="fr">Français</option><option value="en">English</option></select></div>
       </div>
 
       <h2>Prix</h2>
@@ -224,10 +242,22 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
       <div class="f"><label>Départ au plus tard</label><input data-s="heureDepart"></div>
       <div class="f"><label>Annulation gratuite<small>jours avant l’arrivée</small></label><input inputmode="numeric" data-s="annulJours"><span class="u">j</span></div>
       <div class="f"><label>Retour du contrat<small>jours après l’envoi</small></label><input inputmode="numeric" data-s="delaiRetour"><span class="u">j</span></div>
+      <div class="f"><label>Solde dû<small>jours avant l’arrivée, pour les nouveaux contrats</small></label><input inputmode="numeric" data-s="soldeJours"><span class="u">j</span></div>
+      <div class="f"><label>Prolongation d’une option</label><input inputmode="numeric" data-s="optionProlonge"><span class="u">j</span></div>
       <div class="f"><label>Forfait tabac</label><input inputmode="decimal" data-s="tabac"><span class="u">€</span></div>
       <div class="f"><label>Recharge électrique<small>par kWh</small></label><input inputmode="decimal" data-s="kwh"><span class="u">€</span></div>
       <div class="f col"><label>Site web</label><input data-s="site" autocapitalize="off"></div>
     </div>
+    <h2>Messages aux voyageurs</h2>
+    <div class="card">
+      <div class="f col"><label>IBAN pour les virements</label><input data-s="iban" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="FR76 …"></div>
+      <div class="f col"><label for="tplType">Modèle</label><select id="tplType"></select></div>
+      <div class="f"><label for="tplLang">Langue</label><select id="tplLang"><option value="fr">Français</option><option value="en">English</option></select></div>
+      <input class="in1" id="tplObj" aria-label="Objet du message">
+      <textarea class="ta" id="tplTxt" aria-label="Texte du message"></textarea>
+      <button class="btn dan" type="button" id="tplReset" hidden>Rétablir le modèle d’origine</button>
+    </div>
+    <p class="note">Les mots entre accolades, comme {prénom} ou {date_arrivée}, sont remplacés par les valeurs du contrat. L’app n’envoie rien : elle prépare le message, que vous relisez et envoyez depuis votre messagerie. L’IBAN et les modèles restent sur cet appareil et sont inclus dans les sauvegardes.</p>
     <h2>Hub (agenda et partage)</h2>
     <div class="card">
       <div class="f col"><label>Adresse du hub</label><input data-s="hubUrl" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://…"></div>
@@ -252,9 +282,19 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
 
 <div class="sheet" id="sheet"><div class="in">
   <h3>Le contrat est prêt</h3><p id="sheetName"></p>
-  <button class="btn" id="shareBtn">Envoyer ou enregistrer</button>
+  <button class="btn" id="mailBtn">Préparer l’e-mail d’envoi</button>
+  <button class="btn sec" id="shareBtn">Partager ou enregistrer le PDF seul</button>
   <button class="btn sec" id="openBtn">Ouvrir le PDF</button>
   <button class="btn dan" id="closeBtn">Fermer</button>
+</div></div>
+<div class="sheet" id="msgSheet"><div class="in">
+  <h3 id="msgTitle"></h3><p class="to" id="msgTo"></p>
+  <input class="in1" id="msgObj" aria-label="Objet">
+  <textarea class="ta" id="msgTxt" aria-label="Message"></textarea>
+  <p id="msgNote" style="margin-top:8px"></p>
+  <button class="btn" id="msgSend">Ouvrir dans ma messagerie</button>
+  <button class="btn sec" id="msgCopy">Copier le message</button>
+  <button class="btn dan" id="msgClose">Fermer</button>
 </div></div>
 <div class="toast" id="toast"></div>
 
@@ -266,6 +306,7 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
 <script src="coffre.js"></script>
 <script src="sync.js"></script>
 <script src="tarifs.js"></script>
+<script src="messages.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

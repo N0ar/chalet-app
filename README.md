@@ -8,3 +8,9 @@ Application web installable sur iPhone (écran d'accueil) pour créer les contra
 - Fonctionne hors ligne après une première ouverture (`sw.js`).
 
 Installation sur iPhone : ouvrir l'adresse du site dans Safari, bouton Partager, « Sur l'écran d'accueil ».
+
+## Réservations directes : option, solde et messages (version 1.8)
+
+- **Option.** Un contrat créé dans l'app garde les dates en option jusqu'à la date limite de retour du contrat (7 jours par défaut). Le hub reçoit cette date avec les dates du séjour, sans nom : passé ce jour, il ne bloque plus les dates. L'option devient une réservation ferme dès qu'un point de réception est coché dans le suivi (contrat signé, arrhes, ou un point suivant). Elle se prolonge depuis la fiche du contrat. Les contrats créés avant la version 1.8 restent fermes.
+- **Solde.** Pour les nouveaux contrats, le solde est dû 21 jours avant l'arrivée (réglage « Solde dû »). Le nombre de jours est figé dans le contrat à sa création. Si cette date est déjà passée quand le contrat est établi, le solde reste dû le jour de l'arrivée.
+- **Messages.** `messages.js` contient sept modèles en français et en anglais (envoi du contrat, dates non disponibles, relance, confirmation, rappel du solde, informations d'arrivée, après le séjour). L'app remplit le modèle avec les valeurs du contrat et l'ouvre dans la messagerie de l'appareil, avec le PDF joint pour l'envoi du contrat. Elle n'envoie rien elle-même. Les modèles et l'IBAN se règlent dans Réglages et restent sur l'appareil.
