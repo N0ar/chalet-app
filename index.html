@@ -81,10 +81,17 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
 .sheet .in{ background:var(--bg); width:100%; max-width:640px; margin:0 auto; border-radius:20px 20px 0 0; padding:20px 16px calc(20px + env(safe-area-inset-bottom)); }
 .sheet h3{ margin:0 0 4px; font-size:19px; }
 .sheet p{ margin:0; color:var(--mute); font-size:14px; word-break:break-word; }
-.sig{ display:flex; align-items:center; gap:12px; padding:10px 0; }
-.sig img{ height:44px; max-width:55%; object-fit:contain; }
-.sig span{ color:var(--mute); font-size:14px; flex:1; }
-.sig button{ border:1px solid var(--line); background:var(--card); border-radius:9px; padding:8px 12px; font:inherit; font-size:14px; color:var(--lake); font-weight:600; }
+.sig{ padding:10px 0 4px; }
+.sig label{ display:block; font-size:13px; color:var(--mute); margin-bottom:6px; }
+.sigbox{ background:#fff; border:1px solid var(--line); border-radius:11px; height:96px; display:flex; align-items:center; justify-content:center; padding:10px; }
+.sigbox img{ max-height:100%; max-width:100%; object-fit:contain; }
+.sigbox span{ color:var(--mute); font-size:14px; }
+.sigbtn{ display:flex; gap:10px; margin-top:10px; }
+.sigbtn button{ flex:1; border:1px solid var(--line); background:var(--card); border-radius:9px; padding:10px 8px; font:inherit; font-size:14px; color:var(--lake); font-weight:600; }
+.sig .hint{ margin:8px 0 0; font-size:12.5px; color:var(--mute); }
+#sigPad{ display:block; width:100%; height:200px; margin-top:12px; background:#fff; border:1px solid var(--line); border-radius:13px; touch-action:none; }
+.sigline{ position:relative; }
+.sigline::after{ content:''; position:absolute; left:8%; right:8%; bottom:52px; border-bottom:1px dashed var(--line); pointer-events:none; }
 .toast{ position:fixed; left:50%; bottom:calc(84px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 16px; border-radius:22px; font-size:14px; z-index:30; opacity:0; transition:opacity .2s; pointer-events:none; white-space:nowrap; }
 .toast.on{ opacity:1; }
 .cal-status{ display:flex; align-items:center; justify-content:space-between; color:var(--mute); font-size:13px; margin:0 4px 10px; }
@@ -251,7 +258,13 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
       <div class="f col"><label>E-mail</label><input type="email" autocapitalize="off" data-s="bailleur.email1"></div>
       <div class="f col"><label>Second e-mail (facultatif)</label><input type="email" autocapitalize="off" data-s="bailleur.email2"></div>
       <div class="f"><label>Paraphe</label><input data-s="bailleur.initiales" autocapitalize="characters"></div>
-      <div class="sig"><img id="sigImg" alt="" hidden><span id="sigTxt">Aucune signature</span><button type="button" id="sigBtn">Choisir une image</button><input type="file" id="sigFile" accept="image/*" hidden></div>
+      <div class="sig">
+        <label>Signature</label>
+        <div class="sigbox"><img id="sigImg" alt="Signature enregistrée" hidden><span id="sigTxt">Aucune signature</span></div>
+        <div class="sigbtn"><button type="button" id="sigDraw">Signer au doigt</button><button type="button" id="sigBtn">Choisir une photo</button></div>
+        <p class="hint">D’une photo, l’app ne garde que le trait : le fond du papier est retiré.</p>
+        <input type="file" id="sigFile" accept="image/*" hidden>
+      </div>
     </div>
     <h2>Valeurs proposées par défaut</h2>
     <div class="card">
@@ -321,6 +334,13 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
   <button class="btn sec" id="openBtn">Ouvrir le PDF</button>
   <button class="btn dan" id="closeBtn">Fermer</button>
 </div></div>
+<div class="sheet" id="sigSheet"><div class="in">
+  <h3>Signer au doigt</h3><p>Signez dans le cadre, téléphone à l’horizontale si c’est plus simple.</p>
+  <div class="sigline"><canvas id="sigPad"></canvas></div>
+  <button class="btn" id="sigSave">Enregistrer cette signature</button>
+  <button class="btn sec" id="sigClear">Effacer et recommencer</button>
+  <button class="btn dan" id="sigCancel">Annuler</button>
+</div></div>
 <div class="sheet" id="msgSheet"><div class="in">
   <h3 id="msgTitle"></h3><p class="to" id="msgTo"></p>
   <input class="in1" id="msgObj" aria-label="Objet">
@@ -342,6 +362,7 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
 <script src="demandes.js"></script>
 <script src="tarifs.js"></script>
 <script src="messages.js"></script>
+<script src="signature.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

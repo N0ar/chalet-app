@@ -4,6 +4,7 @@ Application web installable sur iPhone (écran d'accueil) pour créer les contra
 
 - Statique, sans serveur : `index.html`, `app.js`, `contrat-pdf.js` (calculs et mise en page du PDF avec pdfmake).
 - Les contrats, les coordonnées des locataires, celles du bailleur et la signature restent sur l'appareil (stockage local du navigateur). Rien n'est envoyé sur Internet et rien de personnel ne figure dans ce dépôt.
+- Signature du bailleur : tracée au doigt dans les Réglages, ou tirée d'une photo dont l'app ne garde que le trait sur fond transparent (`signature.js`, traitement sur l'appareil).
 - Les coordonnées du bailleur et la signature se chargent dans l'app depuis un fichier de réglages (Réglages → Importer), qui ne doit jamais être ajouté au dépôt.
 - Fonctionne hors ligne après une première ouverture (`sw.js`).
 
