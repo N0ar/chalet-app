@@ -109,8 +109,9 @@
   function parseDemande(t) {
     const g = (re) => { const m = re.exec(t); return m ? m[1].trim() : ''; }, n = (re) => Math.max(0, parseInt(g(re), 10) || 0);
     const d = /S[ée]jour\s*:\s*du\s+(\d{4}-\d\d-\d\d)\s+au\s+(\d{4}-\d\d-\d\d)/i.exec(t);
-    const nom = g(/^\s*Nom\s*:\s*(.+)$/im), email = g(/^\s*E-?mail\s*:\s*(\S+@\S+)\s*$/im), tel = g(/^\s*T[ée]l[ée]phone\s*:\s*(.+)$/im);
+    let nom = g(/^\s*Nom\s*:\s*(.+)$/im); const email = g(/^\s*E-?mail\s*:\s*(\S+@\S+)\s*$/im), tel = g(/^\s*T[ée]l[ée]phone\s*:\s*(.+)$/im);
     if (!d && !nom && !email) return null;
+    const mots = nom.split(/\s+/); if (mots.length === 2) nom = mots[0] + ' ' + mots[1].toUpperCase(); // « Camille DUPONT » : les messages diront « Bonjour Camille »
     return { arrivee: d ? d[1] : '', depart: d ? d[2] : '', personnes: n(/^\s*Adultes\s*:\s*(\d+)/im) + n(/^\s*Enfants\s*:\s*(\d+)/im) || '', animaux: n(/^\s*Animaux\s*:\s*(\d+)/im),
       loc: { nom, email, tel: /non renseign/i.test(tel) ? '' : tel } };
   }
