@@ -1,6 +1,6 @@
 /* Le Chalet Sciez — application de contrats. Tout est stocké sur l'appareil (localStorage). */
 (function () {
-  const VERSION = '1.9';
+  const VERSION = '1.10';
   const $ = (q) => document.querySelector(q), $$ = (q) => Array.from(document.querySelectorAll(q));
   const { compute, check, echeances, build, fileName, eur, dmy, num } = window.Contrat;
 
@@ -178,7 +178,14 @@
   }
   // Le suivi est partagé via le hub sous la seule clé des dates du séjour : ni nom ni coordonnées.
   const skey = (c) => (c.arrivee && c.depart ? c.arrivee + '_' + c.depart : '');
-  function shareSuivi(c) { const k = skey(c); if (k) window.Hub.change((d) => { d.suivi[k] = { pts: Object.assign({}, c.suivi), maj: new Date().toISOString() }; }); }
+  // pt = le point que l'on vient de cocher ou de décocher : sa date de geste permet la fusion point par point (sync.js).
+  function shareSuivi(c, pt) {
+    const k = skey(c); if (!k) return;
+    window.Hub.change((d) => {
+      const now = new Date().toISOString(), t = Object.assign({}, (d.suivi[k] || {}).t); if (pt) t[pt] = now;
+      d.suivi[k] = Object.assign({ pts: Object.assign({}, c.suivi), maj: now }, Object.keys(t).length ? { t } : {});
+    });
+  }
   // Dates des contrats publiées dans le hub (sans nom) : elles bloquent le calendrier et s'affichent dans l'agenda de chaque appareil.
   const stays = () => { const m = window.Hub.data().sejours; return Object.keys(m).map((k) => m[k]).filter((s) => s && !s.del && s.start && s.end > s.start && !(s.option && s.option < today())).map((s) => ({ start: s.start, end: s.end, source: 'app' })); };
   // Tant que le séjour est en option, le hub reçoit aussi sa date limite : passé ce jour, il ne bloque plus les dates.
@@ -271,7 +278,7 @@
       i.addEventListener('change', () => {
         if (i.checked) cur.suivi[k] = today(); else delete cur.suivi[k];
         // Le suivi s'enregistre tout de suite, sans toucher aux autres champs du contrat enregistré.
-        const st = contracts.find((x) => x.id === cur.id); if (st) { st.suivi = Object.assign({}, cur.suivi); store.set('chalet.contracts', contracts); shareSuivi(st); shareStays(); }
+        const st = contracts.find((x) => x.id === cur.id); if (st) { st.suivi = Object.assign({}, cur.suivi); store.set('chalet.contracts', contracts); shareSuivi(st, k); shareStays(); }
         renderSuivi(); renderResa();
       });
       box.append(l);
@@ -312,7 +319,7 @@
     $('#msgTitle').textContent = window.Messages.TYPES.find((x) => x[0] === type)[1];
     $('#msgTo').textContent = st.loc.email ? 'Pour : ' + st.loc.email + ' (toucher pour copier)' : 'Adresse e-mail du locataire non renseignée';
     $('#msgObj').value = m.objet; $('#msgTxt').value = m.texte;
-    $('#msgNote').textContent = msg.pdf ? 'Le contrat PDF est joint. Dans la feuille de partage, choisissez Mail ou Gmail, puis collez l’adresse du destinataire.'
+    $('#msgNote').textContent = msg.pdf ? 'Le contrat PDF est joint. Dans la feuille de partage, choisissez Mail ou Gmail, puis collez l’adresse du destinataire. Envoyez depuis l’adresse du chalet, ou mettez-la en copie : le contrat sera rangé dans Google Drive.'
       : m.joindre ? 'Pensez à joindre ' + m.joindre + ' dans votre messagerie avant d’envoyer.' : 'Le message s’ouvre dans votre messagerie : vous relisez, puis vous envoyez.';
     $('#sheet').classList.remove('on'); $('#msgSheet').classList.add('on');
   }
@@ -326,7 +333,7 @@
     if (msg.type === 'indispo' && cur.demande) { closeDem(cur); $('#msgSheet').classList.remove('on'); toast('Demande classée'); show('list'); return; } // refus en un geste : la demande est traitée, aucune date n'est bloquée
     const st = contracts.find((x) => x.id === cur.id); if (!st || msg.type !== 'contrat' || (st.suivi || {}).envoye) return;
     st.suivi = Object.assign({}, st.suivi, { envoye: today() }); cur.suivi = Object.assign({}, st.suivi);
-    store.set('chalet.contracts', contracts); shareSuivi(st); renderSuivi(); renderResa();
+    store.set('chalet.contracts', contracts); shareSuivi(st, 'envoye'); renderSuivi(); renderResa();
   }
   $('#msgSend').addEventListener('click', async () => {
     const st = contracts.find((x) => x.id === cur.id) || cur, objet = $('#msgObj').value, texte = $('#msgTxt').value;
