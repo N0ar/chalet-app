@@ -1,6 +1,6 @@
 /* Le Chalet Sciez — application de contrats. Tout est stocké sur l'appareil (localStorage). */
 (function () {
-  const VERSION = '1.10';
+  const VERSION = '1.11';
   const $ = (q) => document.querySelector(q), $$ = (q) => Array.from(document.querySelectorAll(q));
   const { compute, check, echeances, build, fileName, eur, dmy, num } = window.Contrat;
 
@@ -427,7 +427,7 @@
     $('#seuilLbl').textContent = String(num(S.menageSeuil)); renderTpl();
     $('#tok').value = window.Agenda.token.get(); $('#pass').value = window.Coffre.pass.get();
     const has = !!S.signature; $('#sigImg').hidden = !has; if (has) $('#sigImg').src = S.signature;
-    $('#sigTxt').textContent = has ? 'Signature enregistrée' : 'Aucune signature';
+    $('#sigTxt').textContent = has ? '' : 'Aucune signature'; $('#sigTxt').hidden = has;
     $('#ver').textContent = 'Version ' + VERSION + ' · ' + contracts.length + ' contrat' + (contracts.length > 1 ? 's' : '') + ' sur cet appareil';
   }
   // Modèles de messages : seul ce qui a été modifié est enregistré ; le reste suit le modèle d'origine.
@@ -442,16 +442,21 @@
   $('#tok').addEventListener('input', (e) => { window.Agenda.token.set(e.target.value.trim()); window.Agenda.reset(); });
   $('#pass').addEventListener('input', (e) => { window.Coffre.pass.set(e.target.value); window.Demandes.ensureKey().then(() => noteD()); });
   $('#topBtn').addEventListener('click', () => { if (window.Hub.ready) window.Hub.sync(); else syncContracts(); });
+  // Signature : seul le trait est gardé, sur fond transparent (signature.js). sigNet = 1 quand c'est fait.
+  const poseSig = (png, msg) => { if (!png) { toast('Signature introuvable dans cette image'); return; } S.signature = png; S.sigNet = 1; store.set('chalet.settings', S); renderSettings(); if (msg) toast(msg); };
+  // Une signature enregistrée par une version précédente, ou reçue par import, est nettoyée une fois.
+  function soigneSig() { if (S.signature && S.sigNet !== 1) window.Signature.depuisUrl(S.signature).then((png) => { if (png) poseSig(png); else { S.sigNet = 1; store.set('chalet.settings', S); } }); }
   $('#sigBtn').addEventListener('click', () => $('#sigFile').click());
   $('#sigFile').addEventListener('change', (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    const img = new Image(), u = URL.createObjectURL(f);
-    img.onload = () => { // réduire l'image pour qu'elle tienne dans le stockage de l'appareil
-      const r = Math.min(1, 700 / img.width), cv = document.createElement('canvas'); cv.width = Math.round(img.width * r); cv.height = Math.round(img.height * r);
-      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); S.signature = cv.toDataURL('image/png'); store.set('chalet.settings', S); URL.revokeObjectURL(u); renderSettings(); toast('Signature enregistrée');
-    };
-    img.src = u; e.target.value = '';
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const u = URL.createObjectURL(f); window.Signature.depuisUrl(u).then((png) => { URL.revokeObjectURL(u); poseSig(png, 'Signature enregistrée, fond retiré'); });
   });
+  const pad = window.Signature.bloc($('#sigPad'));
+  $('#sigDraw').addEventListener('click', () => { $('#sigSheet').classList.add('on'); pad.taille(); });
+  $('#sigClear').addEventListener('click', () => pad.effacer());
+  $('#sigCancel').addEventListener('click', () => $('#sigSheet').classList.remove('on'));
+  $('#sigSave').addEventListener('click', () => { if (pad.vide()) { toast('Signez dans le cadre'); return; } poseSig(pad.image(), 'Signature enregistrée'); $('#sigSheet').classList.remove('on'); });
+  soigneSig();
   $('#expBtn').addEventListener('click', () => {
     const b = new Blob([JSON.stringify({ type: 'chalet-sauvegarde', date: today(), settings: S, contracts }, null, 1)], { type: 'application/json' });
     const name = 'chalet-sauvegarde-' + today() + '.json', file = new File([b], name, { type: 'application/json' });
@@ -463,7 +468,7 @@
     try {
       const j = JSON.parse(await f.text());
       if (!j || typeof j !== 'object' || !j.settings) throw new Error('format');
-      S = merge(merge(DEF, S), j.settings); store.set('chalet.settings', S);
+      S = merge(merge(DEF, S), j.settings); if (j.settings.signature) S.sigNet = j.settings.sigNet === 1 ? 1 : 0; store.set('chalet.settings', S); soigneSig();
       let n = 0;
       if (Array.isArray(j.contracts)) j.contracts.forEach((c) => { if (c && c.id && c.loc && !contracts.some((x) => x.id === c.id)) { contracts.push(c); n++; } });
       store.set('chalet.contracts', contracts); renderSettings(); window.Hub.init(S.hubUrl); syncContracts();
