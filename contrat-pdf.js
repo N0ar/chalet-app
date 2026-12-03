@@ -71,6 +71,14 @@
     { stack: [{ text: k, fontSize: 6.9, color: C.mute }].concat(sub ? [{ text: sub, fontSize: 5.9, color: C.mute }] : []), lineHeight: 1.05 },
     { text: v, fontSize: 8.6 }]) }, layout: 'noBorders' });
   const card = (title, sub, rows) => ({ stack: [{ text: [{ text: title, bold: true, color: C.lake, fontSize: 8.6 }, { text: '  ·  ' + sub, color: C.mute, fontSize: 6.9 }], margin: [0, 0, 0, 4] }, kv(rows)], margin: [4, 3, 4, 3] });
+  // Un cadre de signature : en-tête, nom, lieu et date, mention, puis une zone de hauteur fixe terminée par la ligne de signature.
+  const sigBox = (titre, sous, nom, fait, mention, image) => ({ margin: [8, 7, 8, 7], stack: [
+    { text: titre, bold: true, color: C.lake, fontSize: 8.6, characterSpacing: 0.4 }, { text: sous, fontSize: 6.4, color: C.mute },
+    { text: nom, bold: true, margin: [0, 6, 0, 1] }, { text: fait, margin: [0, 0, 0, 5] },
+    { table: { widths: ['*'], heights: [31], body: [[{ stack: mention, border: [false, false, false, false] }]] }, layout: { defaultBorder: false, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } }].concat([
+    { table: { widths: ['*'], heights: [62], body: [[image ? { image, fit: [190, 56], alignment: 'center', margin: [0, 2, 0, 0], border: [false, false, false, false] } : { text: '', border: [false, false, false, false] }]] }, layout: { defaultBorder: false, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 2, 0, 0] },
+    { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 215, y2: 0, lineWidth: 0.6, lineColor: C.mute }], margin: [0, -6, 0, 3] },
+    { text: 'Signature · Firma', fontSize: 6.2, color: C.mute }]) });
   const boxed = { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => C.line, vLineColor: () => C.line };
   const none = [false, false, false, false];
 
@@ -200,10 +208,13 @@
         tr('This agreement is governed by French law. Only the French version is binding; the English and Spanish translations are provided for information. In case of dispute, the parties will first seek an amicable solution. The tenant’s personal data is used solely to manage the rental and is not shared with third parties, except where required by law.',
           'Este contrato se rige por el derecho francés. Solo la versión francesa es vinculante; las traducciones al inglés y al español se facilitan a título informativo. En caso de litigio, las partes buscarán primero una solución amistosa. Los datos personales del arrendatario se usan únicamente para gestionar el alquiler y no se ceden a terceros, salvo obligación legal.')]),
 
-      sec([{ table: { widths: ['*', 12, '*'], heights: 108, body: [[
-        { stack: [{ text: 'LE BAILLEUR', bold: true, color: C.lake, fontSize: 8.6, characterSpacing: 0.4 }, { text: 'THE LESSOR · EL ARRENDADOR', fontSize: 6.4, color: C.mute }, { text: b.nom + '\nFait le ' + dmy(c.etabliLe), margin: [0, 5, 0, 4] }].concat(s.signature ? [{ image: s.signature, fit: [150, 48] }] : []), margin: [5, 5, 5, 5] },
+      // Bloc des signatures : deux cadres identiques, la signature posée sur sa ligne, la place de signer à la main.
+      sec([{ table: { widths: ['*', 12, '*'], body: [[
+        sigBox('LE BAILLEUR', 'THE LESSOR · EL ARRENDADOR', b.nom, 'Fait à Sciez, le ' + dmy(c.etabliLe),
+          [{ text: 'Lu et approuvé', italics: true, fontSize: 8.4, color: C.ink }], s.signature),
         { text: '', border: none },
-        { stack: [{ text: 'LE LOCATAIRE', bold: true, color: C.lake, fontSize: 8.6, characterSpacing: 0.4 }, { text: 'THE TENANT · EL ARRENDATARIO', fontSize: 6.4, color: C.mute }, { text: L.nom + '\nFait à ____________________ , le ____ / ____ / ________', margin: [0, 5, 0, 4] }, { text: 'Signature précédée de la mention manuscrite « Lu et approuvé »\nSignature preceded by the handwritten words “Read and approved”\nFirma precedida de la mención manuscrita «Leído y conforme»', fontSize: 6.5, color: C.mute, lineHeight: 1.15 }], margin: [5, 5, 5, 5] }]] }, layout: boxed, margin: [0, 12, 0, 0] },
+        sigBox('LE LOCATAIRE', 'THE TENANT · EL ARRENDATARIO', L.nom, 'Fait à ____________________ , le ____ / ____ / ________',
+          [{ text: 'Mention manuscrite « Lu et approuvé », puis signature', fontSize: 7.2, color: C.mute }, { text: 'Handwritten “Read and approved”, then signature · Mención manuscrita «Leído y conforme» y firma', fontSize: 6.2, color: C.mute }], '')]] }, layout: boxed, margin: [0, 12, 0, 0] },
         { text: 'Contrat établi en deux exemplaires, un pour chaque partie.  ·  Made in two copies, one for each party.  ·  Hecho en dos ejemplares, uno para cada parte.', fontSize: 6.9, color: C.mute, margin: [0, 6, 0, 0] }])
     ];
 
