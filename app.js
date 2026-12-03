@@ -1,24 +1,24 @@
 /* Le Chalet Sciez — application de contrats. Tout est stocké sur l'appareil (localStorage). */
 (function () {
-  const VERSION = '1.7';
+  const VERSION = '1.9';
   const $ = (q) => document.querySelector(q), $$ = (q) => Array.from(document.querySelectorAll(q));
-  const { compute, check, build, fileName, eur, dmy, num } = window.Contrat;
+  const { compute, check, echeances, build, fileName, eur, dmy, num } = window.Contrat;
 
   // ---------- stockage ----------
   const DEF = {
     bailleur: { nom: '', adresse1: '', adresse2: '', tel: '', email1: '', email2: '', initiales: '' }, signature: '',
     prixNuit: 230, basePers: 6, suppPers: 10, capacite: 8, menage: 100, menageCourt: 70, menageSeuil: 5, animalTarif: 20, arrhesPct: 30, depot: 1500,
-    heureArrivee: '15 h', heureDepart: '11 h', annulJours: 21, delaiRetour: 7, tabac: 150, kwh: 0.2, site: 'www.lechaletsciez.fr', hubUrl: ''
+    heureArrivee: '15 h', heureDepart: '11 h', annulJours: 21, delaiRetour: 7, soldeJours: 21, optionProlonge: 7, iban: '', messages: {}, tabac: 150, kwh: 0.2, site: 'www.lechaletsciez.fr', hubUrl: ''
   };
   const mem = {};
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return k in mem ? mem[k] : d; } },
     set(k, v) { mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* stockage indisponible : on garde en mémoire */ } }
   };
-  const merge = (a, b) => { const o = Object.assign({}, a, b || {}); o.bailleur = Object.assign({}, a.bailleur, (b || {}).bailleur || {}); return o; };
+  const merge = (a, b) => { const o = Object.assign({}, a, b || {}); o.bailleur = Object.assign({}, a.bailleur, (b || {}).bailleur || {}); o.messages = Object.assign({}, a.messages, (b || {}).messages || {}); return o; };
   let S = merge(DEF, store.get('chalet.settings', {}));
   let contracts = store.get('chalet.contracts', []);
-  let cur = null, blob = null, back = 'list', autoPrix = false, autoMenage = false, autoAnimaux = false;
+  let cur = null, blob = null, msg = null, back = 'list', autoPrix = false, autoMenage = false, autoAnimaux = false;
 
   // Points de suivi d'un séjour direct. La valeur enregistrée est la date à laquelle le point a été coché.
   const STEPS = [['envoye', 'Contrat envoyé'], ['signe', 'Contrat signé reçu'], ['arrhes', 'Arrhes reçues'], ['assurance', 'Attestation d’assurance reçue'],
@@ -26,10 +26,21 @@
   const prog = (c) => STEPS.filter((s) => (c.suivi || {})[s[0]]).length;
   const progTxt = (c) => (prog(c) === STEPS.length ? 'Suivi complet' : 'Suivi ' + prog(c) + '/' + STEPS.length);
 
+  // ---------- option ----------
+  // Un contrat créé depuis la version 1.8 garde les dates en option jusqu'à « optionFin » (date limite de retour du contrat).
+  // Il devient ferme dès qu'un point de réception est coché. Les contrats plus anciens (sans « opt ») sont fermes.
+  const FERME = ['signe', 'arrhes', 'solde', 'depot', 'edlEntree', 'edlSortie', 'depotRendu'];
+  const plus = (iso, n) => { const [y, m, j] = iso.split('-').map(Number); const t = new Date(y, m - 1, j + n, 12); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+  const ferme = (c) => !c.opt || FERME.some((k) => (c.suivi || {})[k]);
+  const optionFin = (c) => c.optionFin || (c.etabliLe ? plus(c.etabliLe, Math.round(num(S.delaiRetour))) : '');
+  const etat = (c) => (ferme(c) ? 'ferme' : optionFin(c) && optionFin(c) < today() ? 'expiree' : 'option');
+  const etatTxt = (c) => { const e = etat(c); return e === 'ferme' ? '' : e === 'expiree' ? 'Option expirée' : 'Option jusqu’au ' + dmy(optionFin(c)).slice(0, 5); };
+
   const today = () => { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
   const blank = () => ({ id: 'c' + Date.now(), etabliLe: today(), arrivee: '', depart: '', personnes: '', bebes: 0, animaux: 0, suppAnimaux: 0,
-    prixNuit: S.prixNuit, basePers: S.basePers, suppPers: S.suppPers, menage: S.menage, remiseMontant: '', remiseLibelle: '', arrhesPct: S.arrhesPct, depot: S.depot, suivi: {},
+    prixNuit: S.prixNuit, basePers: S.basePers, suppPers: S.suppPers, menage: S.menage, remiseMontant: '', remiseLibelle: '', arrhesPct: S.arrhesPct, depot: S.depot, soldeJours: S.soldeJours, langue: 'fr', opt: true, suivi: {},
     loc: { nom: '', adresse: '', cpVille: '', pays: 'France', tel: '', email: '' } });
+  const isoOf = (t) => t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
   const getP = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
   const setP = (o, p, v) => { const ks = p.split('.'); const l = ks.pop(); ks.reduce((x, k) => x[k], o)[l] = v; };
   const toast = (t) => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2200); };
@@ -51,7 +62,7 @@
   function stayLink(e) {
     if (e.source !== 'google' && e.source !== 'app') return null;
     const c = contracts.find((x) => x.arrivee === e.start && x.depart === e.end);
-    if (c) return { txt: 'Contrat : ' + (c.loc.nom || 'sans nom') + ' · ' + progTxt(c).toLowerCase(), go: () => openForm(JSON.parse(JSON.stringify(c))) };
+    if (c) return { txt: 'Contrat : ' + (c.loc.nom || 'sans nom') + ' · ' + (etatTxt(c) || progTxt(c)).toLowerCase(), go: () => openForm(JSON.parse(JSON.stringify(c))) };
     const sh = window.Hub.data().suivi[e.start + '_' + e.end];
     if (sh) return { txt: progTxt({ suivi: sh.pts }) + ' · créer le contrat sur cet appareil', go: () => openForm(Object.assign(blank(), { arrivee: e.start, depart: e.end, suivi: Object.assign({}, sh.pts) })) };
     return { txt: 'Créer le contrat', go: () => openForm(Object.assign(blank(), { arrivee: e.start, depart: e.end })) };
@@ -63,7 +74,47 @@
 
   // ---------- liste ----------
   const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  // ---------- demandes reçues du site (déposées dans le hub) ----------
+  const nomDe = (n) => { const m = String(n || '').trim().split(/\s+/); return m.length === 2 ? m[0] + ' ' + m[1].toUpperCase() : m.join(' '); }; // « Camille DUPONT » : les messages diront « Bonjour Camille »
+  const gens = (q) => [[q.adultes, 'adulte'], [q.enfants, 'enfant'], [q.animaux, 'animal', 'animaux']].filter((x) => x[0] > 0).map((x) => x[0] + ' ' + (x[0] > 1 ? x[2] || x[1] + 's' : x[1])).join(', ');
+  let demN = 0;
+  async function renderDem() {
+    const box = $('#demBox'), el = $('#demList'), L = window.Demandes.list(), n = ++demN;
+    box.hidden = !L.length; if (!L.length) { el.textContent = ''; return; }
+    const noms = await Promise.all(L.map((q) => window.Demandes.open(q.id).then((o) => (o && o.nom ? nomDe(o.nom) : ''))));
+    if (n !== demN) return;
+    el.textContent = '';
+    L.forEach((q, i) => {
+      const a = document.createElement('a'); a.href = '#'; a.className = 'dem';
+      const [, m, j] = (q.start || '--').split('-');
+      const d = document.createElement('div'); d.className = 'd'; d.append(String(Number(j) || '?'));
+      const sm = document.createElement('small'); sm.textContent = MOIS[Number(m) - 1] || 'dates'; d.append(sm);
+      const t = document.createElement('div'); t.className = 'n';
+      const b = document.createElement('b'); b.textContent = noms[i] || 'Demande du site';
+      const sp = document.createElement('span'); sp.textContent = (q.start && q.end ? 'du ' + dmy(q.start).slice(0, 5) + ' au ' + dmy(q.end).slice(0, 5) : 'dates à préciser') + ' · ' + gens(q);
+      t.append(b, sp);
+      const p = document.createElement('div'); p.className = 'p'; p.textContent = q.total == null ? '' : eur(q.total);
+      const r = document.createElement('small'); r.textContent = q.recu ? 'reçue le ' + dmy(String(q.recu).slice(0, 10)).slice(0, 5) : ''; p.append(r);
+      a.append(d, t, p); a.addEventListener('click', (e) => { e.preventDefault(); openDem(q); }); el.append(a);
+    });
+    const st = window.Demandes.state, lisible = noms.some(Boolean) || !L.some((q) => q.secret);
+    $('#demNote').hidden = lisible;
+    $('#demNote').textContent = st === 'sansphrase' ? 'Pour lire le nom et les coordonnées, indiquez la phrase secrète dans les Réglages.' : 'Les coordonnées ne peuvent pas être lues sur cet appareil : la phrase secrète n’est pas la bonne. Elles sont aussi dans l’e-mail de demande.';
+  }
+  // Une demande touchée ouvre un contrat déjà rempli ; rien n'est enregistré tant que le contrat n'est pas créé.
+  async function openDem(q) {
+    const o = (await window.Demandes.open(q.id)) || {}, c = blank();
+    Object.assign(c, { arrivee: q.start || '', depart: q.end || '', personnes: (q.adultes || 0) + (q.enfants || 0) || '', animaux: q.animaux || 0, demande: q.id, demMsg: String(o.message || '') });
+    Object.assign(c.loc, { nom: nomDe(o.nom), email: o.email || '', tel: o.tel || '', adresse: o.adresse || '', cpVille: o.cpVille || '' });
+    openForm(c);
+    if (!o.email) toast(q.secret ? 'Coordonnées illisibles ici : reprenez-les dans l’e-mail' : 'Demande sans coordonnées : reprenez-les dans l’e-mail');
+  }
+  function closeDem(c) { if (!c.demande) return; window.Demandes.done(c.demande); delete c.demande; delete c.demMsg; }
+  $('#demNon').addEventListener('click', () => { if (!cur.loc.email) { toast('Adresse e-mail du voyageur manquante'); return; } openMsg('indispo', false); });
+  $('#demDel').addEventListener('click', () => { if (!window.confirm('Écarter cette demande sans répondre ? Elle disparaît de la liste sur tous les appareils.')) return; closeDem(cur); toast('Demande écartée'); show('list'); });
+
   function renderList() {
+    renderDem();
     const el = $('#list'); el.textContent = '';
     if (!contracts.length) {
       const d = document.createElement('div'); d.className = 'empty';
@@ -80,33 +131,66 @@
       const sp = document.createElement('span'); sp.textContent = (y || '') + ' · ' + k.nuits + ' nuit' + (k.nuits > 1 ? 's' : '') + ' · ' + k.pers + ' pers.';
       n.append(b, sp);
       const p = document.createElement('div'); p.className = 'p'; p.textContent = eur(k.total);
-      const pg = document.createElement('small'); pg.textContent = progTxt(c); if (prog(c) === STEPS.length) pg.className = 'ok'; p.append(pg);
+      const pg = document.createElement('small'); pg.textContent = etatTxt(c) || progTxt(c); if (etat(c) === 'expiree') pg.className = 'bad'; else if (prog(c) === STEPS.length) pg.className = 'ok'; p.append(pg);
       a.append(d, n, p); a.addEventListener('click', (e) => { e.preventDefault(); openForm(JSON.parse(JSON.stringify(c))); }); el.append(a);
     });
   }
 
   // ---------- formulaire ----------
   function openForm(c) {
-    cur = c; blob = null; autoPrix = autoMenage = autoAnimaux = !contracts.some((x) => x.id === c.id);
+    cur = c; blob = null; if (!cur.langue) cur.langue = 'fr'; autoPrix = autoMenage = autoAnimaux = !contracts.some((x) => x.id === c.id);
     $$('#form [data-k]').forEach((i) => { const v = getP(cur, i.dataset.k); i.value = v == null ? '' : v; });
     $('#delBtn').hidden = !contracts.some((x) => x.id === cur.id);
     $('#err').hidden = true;
-    applyPrix(); applyAuto(); refresh(); showRule(); renderSuivi(); show('form');
+    $('#pasteBox').hidden = !!cur.demande || contracts.some((x) => x.id === cur.id); $('#pasteTxt').value = '';
+    $('#demForm').hidden = !cur.demande; $('#demMsg').hidden = !cur.demMsg; $('#demMsg').textContent = cur.demMsg ? 'Message du voyageur : ' + cur.demMsg : '';
+    applyPrix(); applyAuto(); refresh(); showRule(); showDispo(); renderSuivi(); renderResa(); show('form');
+  }
+  // ---------- demande reçue du site : l'e-mail collé remplit le contrat ----------
+  function parseDemande(t) {
+    const g = (re) => { const m = re.exec(t); return m ? m[1].trim() : ''; }, n = (re) => Math.max(0, parseInt(g(re), 10) || 0);
+    const d = /S[ée]jour\s*:\s*du\s+(\d{4}-\d\d-\d\d)\s+au\s+(\d{4}-\d\d-\d\d)/i.exec(t);
+    let nom = g(/^\s*Nom\s*:\s*(.+)$/im); const email = g(/^\s*E-?mail\s*:\s*(\S+@\S+)\s*$/im), tel = g(/^\s*T[ée]l[ée]phone\s*:\s*(.+)$/im);
+    if (!d && !nom && !email) return null;
+    const mots = nom.split(/\s+/); if (mots.length === 2) nom = mots[0] + ' ' + mots[1].toUpperCase(); // « Camille DUPONT » : les messages diront « Bonjour Camille »
+    return { arrivee: d ? d[1] : '', depart: d ? d[2] : '', personnes: n(/^\s*Adultes\s*:\s*(\d+)/im) + n(/^\s*Enfants\s*:\s*(\d+)/im) || '', animaux: n(/^\s*Animaux\s*:\s*(\d+)/im),
+      loc: { nom, email, tel: /non renseign/i.test(tel) ? '' : tel } };
+  }
+  $('#pasteBtn').addEventListener('click', () => {
+    const d = parseDemande($('#pasteTxt').value);
+    if (!d) { toast('Je ne reconnais pas cette demande'); return; }
+    const c = blank(); c.id = cur.id; Object.assign(c, { arrivee: d.arrivee, depart: d.depart, personnes: d.personnes, animaux: d.animaux }); Object.assign(c.loc, d.loc);
+    openForm(c); toast('Contrat rempli : vérifiez, puis complétez l’adresse');
+  });
+  // ---------- disponibilité : les dates du contrat sont comparées à tous les calendriers du hub ----------
+  let dispoN = 0, dispoPris = false;
+  async function showDispo() {
+    const box = $('#dispo'), a = cur.arrivee, d = cur.depart, n = ++dispoN; dispoPris = false;
+    if (!a || !d || d <= a) { box.hidden = true; return; }
+    box.hidden = false; box.className = 'na'; box.textContent = 'Vérification des dates…';
+    let r = null; try { r = await window.Agenda.events(S.hubUrl); } catch (e) { /* pas de hub : signalé plus bas */ }
+    if (n !== dispoN) return;
+    const moi = (contracts.find((x) => x.id === cur.id) || {}), mien = (e) => e.source === 'app' && e.start === moi.arrivee && e.end === moi.depart;
+    const vus = {}, pris = (r ? r.events : []).concat(stays()).filter((e) => e.start < d && e.end > a && !mien(e)).filter((e) => { const k = e.start + e.end; if (vus[k]) return false; vus[k] = 1; return true; });
+    if (pris.length) { dispoPris = true; box.className = 'ko'; box.textContent = 'Dates déjà prises : ' + pris.map((e) => 'du ' + dmy(e.start) + ' au ' + dmy(e.end) + ' (' + window.Agenda.nom(e.source) + ')').join(', ') + '.'; }
+    else if (!r) { box.className = 'na'; box.textContent = 'Disponibilité non vérifiée : le hub ne répond pas. Regardez l’agenda avant d’envoyer le contrat.'; }
+    else { box.className = r.frais ? 'ok' : 'na'; box.textContent = r.frais ? 'Chalet libre du ' + dmy(a) + ' au ' + dmy(d) + '.' : 'Chalet libre du ' + dmy(a) + ' au ' + dmy(d) + ' d’après les dernières données connues (hub injoignable).'; }
   }
   // Le suivi est partagé via le hub sous la seule clé des dates du séjour : ni nom ni coordonnées.
   const skey = (c) => (c.arrivee && c.depart ? c.arrivee + '_' + c.depart : '');
   function shareSuivi(c) { const k = skey(c); if (k) window.Hub.change((d) => { d.suivi[k] = { pts: Object.assign({}, c.suivi), maj: new Date().toISOString() }; }); }
   // Dates des contrats publiées dans le hub (sans nom) : elles bloquent le calendrier et s'affichent dans l'agenda de chaque appareil.
-  const stays = () => { const m = window.Hub.data().sejours; return Object.keys(m).map((k) => m[k]).filter((s) => s && !s.del && s.start && s.end > s.start).map((s) => ({ start: s.start, end: s.end, source: 'app' })); };
+  const stays = () => { const m = window.Hub.data().sejours; return Object.keys(m).map((k) => m[k]).filter((s) => s && !s.del && s.start && s.end > s.start && !(s.option && s.option < today())).map((s) => ({ start: s.start, end: s.end, source: 'app' })); };
+  // Tant que le séjour est en option, le hub reçoit aussi sa date limite : passé ce jour, il ne bloque plus les dates.
   function shareStays() {
     const m = window.Hub.data().sejours, up = [];
     contracts.forEach((c) => {
       if (!c.arrivee || !c.depart || c.depart <= c.arrivee) return;
-      const s = m[c.id];
+      const s = m[c.id], opt = ferme(c) ? '' : optionFin(c);
       if (s && s.del && String(s.maj || '') > (c.maj || '')) return; // supprimé ailleurs depuis : ne pas le faire réapparaître
-      if (!s || s.del || s.start !== c.arrivee || s.end !== c.depart) up.push(c);
+      if (!s || s.del || s.start !== c.arrivee || s.end !== c.depart || (s.option || '') !== opt) up.push([c, opt]);
     });
-    if (up.length) window.Hub.change((d) => up.forEach((c) => { d.sejours[c.id] = { start: c.arrivee, end: c.depart, maj: new Date().toISOString() }; }));
+    if (up.length) window.Hub.change((d) => up.forEach(([c, opt]) => { d.sejours[c.id] = Object.assign({ start: c.arrivee, end: c.depart, maj: new Date().toISOString() }, opt ? { option: opt } : {}); }));
   }
   function reconcile() {
     shareStays();
@@ -116,7 +200,7 @@
       if (r) { if (JSON.stringify(r.pts || {}) !== JSON.stringify(c.suivi || {})) { c.suivi = Object.assign({}, r.pts); ch = true; } }
       else if (c.suivi && Object.keys(c.suivi).length) up.push(c);
     });
-    if (ch) store.set('chalet.contracts', contracts);
+    if (ch) { store.set('chalet.contracts', contracts); shareStays(); } // un point coché ailleurs peut rendre le séjour ferme
     if (up.length) window.Hub.change((d) => up.forEach((c) => { d.suivi[skey(c)] = { pts: Object.assign({}, c.suivi), maj: new Date().toISOString() }; }));
     return ch;
   }
@@ -187,12 +271,78 @@
       i.addEventListener('change', () => {
         if (i.checked) cur.suivi[k] = today(); else delete cur.suivi[k];
         // Le suivi s'enregistre tout de suite, sans toucher aux autres champs du contrat enregistré.
-        const st = contracts.find((x) => x.id === cur.id); if (st) { st.suivi = Object.assign({}, cur.suivi); store.set('chalet.contracts', contracts); shareSuivi(st); }
-        renderSuivi();
+        const st = contracts.find((x) => x.id === cur.id); if (st) { st.suivi = Object.assign({}, cur.suivi); store.set('chalet.contracts', contracts); shareSuivi(st); shareStays(); }
+        renderSuivi(); renderResa();
       });
       box.append(l);
     });
   }
+  // État de la réservation (option ou ferme) et messages prêts à envoyer, pour un contrat enregistré.
+  function renderResa() {
+    const saved = contracts.find((x) => x.id === cur.id), box = $('#resaBox');
+    box.hidden = !saved; if (!saved) return;
+    $('#msgType').value = suggest(cur);
+    const e = etat(cur), t = $('#resaTxt');
+    t.className = 'resa ' + e;
+    t.textContent = e === 'ferme' ? 'Réservation ferme : les dates sont bloquées.'
+      : e === 'option' ? 'Option jusqu’au ' + dmy(optionFin(cur)) + ' inclus : les dates sont bloquées jusque-là. Cochez « Contrat signé reçu » ou « Arrhes reçues » pour confirmer.'
+        : 'Option expirée depuis le ' + dmy(optionFin(cur)) + ' : les dates sont de nouveau libres sur les plateformes.';
+    $('#optBtn').hidden = e === 'ferme';
+    $('#optBtn').textContent = (e === 'expiree' ? 'Reprendre une option de ' : 'Prolonger l’option de ') + Math.round(num(S.optionProlonge)) + ' jours';
+  }
+  $('#optBtn').addEventListener('click', () => {
+    const st = contracts.find((x) => x.id === cur.id); if (!st) return;
+    const from = etat(st) === 'expiree' ? today() : optionFin(st);
+    st.optionFin = cur.optionFin = plus(from, Math.round(num(S.optionProlonge))); st.optionProl = cur.optionProl = true; st.maj = cur.maj = stamp();
+    store.set('chalet.contracts', contracts); shareStays(); renderResa(); syncContracts(); toast('Option jusqu’au ' + dmy(st.optionFin));
+  });
+  const sel = $('#msgType'); window.Messages.TYPES.forEach(([k, t]) => { const o = document.createElement('option'); o.value = k; o.textContent = t; sel.append(o); });
+  // Message proposé d'après l'avancement du séjour.
+  function suggest(c) {
+    const s = c.suivi || {}, e = etat(c);
+    if (s.depotRendu || (c.depart && c.depart <= today())) return 'merci';
+    if (e === 'ferme' && s.solde) return 'arrivee';
+    if (e === 'ferme' && (s.signe || s.arrhes)) { const E = echeances(c, S); return E.soldeAvant && isoOf(E.limSolde) <= plus(today(), 10) ? 'solde' : 'confirmation'; }
+    if (e !== 'ferme' && s.envoye) return 'relance';
+    return 'contrat';
+  }
+  function openMsg(type, withPdf) {
+    const st = contracts.find((x) => x.id === cur.id) || cur, m = window.Messages.preparer(st, S, type, ferme(st) ? '' : optionFin(st));
+    msg = { type, pdf: withPdf && blob ? blob : null };
+    $('#msgTitle').textContent = window.Messages.TYPES.find((x) => x[0] === type)[1];
+    $('#msgTo').textContent = st.loc.email ? 'Pour : ' + st.loc.email + ' (toucher pour copier)' : 'Adresse e-mail du locataire non renseignée';
+    $('#msgObj').value = m.objet; $('#msgTxt').value = m.texte;
+    $('#msgNote').textContent = msg.pdf ? 'Le contrat PDF est joint. Dans la feuille de partage, choisissez Mail ou Gmail, puis collez l’adresse du destinataire.'
+      : m.joindre ? 'Pensez à joindre ' + m.joindre + ' dans votre messagerie avant d’envoyer.' : 'Le message s’ouvre dans votre messagerie : vous relisez, puis vous envoyez.';
+    $('#sheet').classList.remove('on'); $('#msgSheet').classList.add('on');
+  }
+  const copy = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch (e) { toast('La copie n’a pas fonctionné'); } };
+  $('#msgBtn').addEventListener('click', () => openMsg($('#msgType').value, false));
+  $('#mailBtn').addEventListener('click', () => openMsg('contrat', true));
+  $('#msgTo').addEventListener('click', () => { const st = contracts.find((x) => x.id === cur.id) || cur; if (st.loc.email) copy(st.loc.email, 'Adresse copiée'); });
+  $('#msgCopy').addEventListener('click', () => copy($('#msgObj').value + '\n\n' + $('#msgTxt').value, 'Message copié'));
+  $('#msgClose').addEventListener('click', () => $('#msgSheet').classList.remove('on'));
+  function sent() { // le message d'envoi du contrat coche « Contrat envoyé »
+    if (msg.type === 'indispo' && cur.demande) { closeDem(cur); $('#msgSheet').classList.remove('on'); toast('Demande classée'); show('list'); return; } // refus en un geste : la demande est traitée, aucune date n'est bloquée
+    const st = contracts.find((x) => x.id === cur.id); if (!st || msg.type !== 'contrat' || (st.suivi || {}).envoye) return;
+    st.suivi = Object.assign({}, st.suivi, { envoye: today() }); cur.suivi = Object.assign({}, st.suivi);
+    store.set('chalet.contracts', contracts); shareSuivi(st); renderSuivi(); renderResa();
+  }
+  $('#msgSend').addEventListener('click', async () => {
+    const st = contracts.find((x) => x.id === cur.id) || cur, objet = $('#msgObj').value, texte = $('#msgTxt').value;
+    if (msg.pdf) {
+      const file = new File([msg.pdf], fileName(st), { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        if (st.loc.email) { try { await navigator.clipboard.writeText(st.loc.email); } catch (e) { /* la copie est un confort */ } }
+        try { await navigator.share({ files: [file], title: objet, text: texte }); sent(); $('#msgSheet').classList.remove('on'); } catch (e) { if (e.name !== 'AbortError') toast('Le partage n’a pas fonctionné'); }
+        return;
+      }
+      download(msg.pdf, fileName(st)); // pas de partage de fichier sur cet appareil : le PDF est téléchargé, à joindre à la main
+    }
+    location.href = 'mailto:' + encodeURIComponent(st.loc.email || '') + '?subject=' + encodeURIComponent(objet) + '&body=' + encodeURIComponent(texte.replace(/\n/g, '\r\n'));
+    sent();
+  });
+
   function refresh() {
     const k = compute(cur);
     $('#baseLbl').textContent = 'jusqu’à ' + k.base + ' personnes';
@@ -207,7 +357,7 @@
     rows.forEach((r) => add(r[0], r[1]));
     add('Total du séjour', eur(k.total), 'tot');
     add('Arrhes (' + num(cur.arrhesPct) + ' %)', eur(k.arrhes), 'pay');
-    add('Solde à l’arrivée', eur(k.solde), 'pay');
+    const E = echeances(cur, S); add(E.soldeAvant ? 'Solde avant le ' + dmy(isoOf(E.limSolde)) : 'Solde à l’arrivée', eur(k.solde), 'pay');
   }
   $('#form').addEventListener('input', (e) => {
     const i = e.target; if (!i.dataset.k) return;
@@ -218,21 +368,23 @@
     $('#err').hidden = true;
     // Proposer un départ 7 nuits après l'arrivée tant que le départ est vide.
     if (i.dataset.k === 'arrivee' && i.value && !cur.depart) { const [y, m, j] = i.value.split('-').map(Number); const t = new Date(y, m - 1, j + 7, 12); cur.depart = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); $('#depart').value = cur.depart; }
-    if (i.dataset.k === 'arrivee' || i.dataset.k === 'depart') { applyPrix(); showRule(); }
+    if (i.dataset.k === 'arrivee' || i.dataset.k === 'depart') { applyPrix(); showRule(); showDispo(); }
     if (i.dataset.k === 'arrivee' || i.dataset.k === 'depart' || i.dataset.k === 'animaux') applyAuto();
     refresh();
   });
   function save() {
     const i = contracts.findIndex((x) => x.id === cur.id);
-    cur.maj = stamp();
+    cur.maj = stamp(); closeDem(cur); $('#demForm').hidden = true; // le contrat créé, la demande est traitée
+    if (cur.opt && !cur.optionProl && cur.etabliLe) cur.optionFin = plus(cur.etabliLe, Math.round(num(S.delaiRetour))); // même date que dans le contrat
     const copy = JSON.parse(JSON.stringify(cur));
     if (i >= 0) contracts[i] = copy; else contracts.push(copy);
-    store.set('chalet.contracts', contracts); $('#delBtn').hidden = false; if (copy.suivi && Object.keys(copy.suivi).length) shareSuivi(copy); shareStays(); renderSuivi(); syncContracts();
+    store.set('chalet.contracts', contracts); $('#delBtn').hidden = false; $('#pasteBox').hidden = true; if (copy.suivi && Object.keys(copy.suivi).length) shareSuivi(copy); shareStays(); renderSuivi(); renderResa(); syncContracts();
   }
   $('#genBtn').addEventListener('click', () => {
     const errs = check(cur, S), box = $('#err');
     box.textContent = ''; box.hidden = !errs.length;
     if (errs.length) { errs.forEach((t) => { const p = document.createElement('p'); p.textContent = t; box.append(p); }); box.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    if (dispoPris && !window.confirm('Ces dates sont déjà prises d’après l’agenda. Créer le contrat quand même ?')) return;
     const btn = $('#genBtn'); btn.disabled = true; btn.textContent = 'Création en cours…';
     save();
     const done = () => { btn.disabled = false; btn.textContent = 'Créer le contrat PDF'; };
@@ -265,15 +417,23 @@
   // ---------- réglages ----------
   function renderSettings() {
     $$('#v-set [data-s]').forEach((i) => { const v = getP(S, i.dataset.s); i.value = v == null ? '' : String(v).replace('.', i.inputMode === 'decimal' ? ',' : '.'); });
-    $('#seuilLbl').textContent = String(num(S.menageSeuil));
+    $('#seuilLbl').textContent = String(num(S.menageSeuil)); renderTpl();
     $('#tok').value = window.Agenda.token.get(); $('#pass').value = window.Coffre.pass.get();
     const has = !!S.signature; $('#sigImg').hidden = !has; if (has) $('#sigImg').src = S.signature;
     $('#sigTxt').textContent = has ? 'Signature enregistrée' : 'Aucune signature';
     $('#ver').textContent = 'Version ' + VERSION + ' · ' + contracts.length + ' contrat' + (contracts.length > 1 ? 's' : '') + ' sur cet appareil';
   }
+  // Modèles de messages : seul ce qui a été modifié est enregistré ; le reste suit le modèle d'origine.
+  const tSel = $('#tplType'); window.Messages.TYPES.forEach(([k, t]) => { const o = document.createElement('option'); o.value = k; o.textContent = t; tSel.append(o); });
+  const tKey = () => $('#tplType').value + '.' + $('#tplLang').value;
+  function renderTpl() { const m = window.Messages.modele(S, $('#tplType').value, $('#tplLang').value); $('#tplObj').value = m.objet; $('#tplTxt').value = m.texte; $('#tplReset').hidden = !m.modifie; }
+  $('#tplType').addEventListener('change', renderTpl); $('#tplLang').addEventListener('change', renderTpl);
+  const saveTpl = () => { S.messages = Object.assign({}, S.messages); S.messages[tKey()] = { objet: $('#tplObj').value, texte: $('#tplTxt').value }; store.set('chalet.settings', S); $('#tplReset').hidden = false; };
+  $('#tplObj').addEventListener('input', saveTpl); $('#tplTxt').addEventListener('input', saveTpl);
+  $('#tplReset').addEventListener('click', () => { S.messages = Object.assign({}, S.messages); delete S.messages[tKey()]; store.set('chalet.settings', S); renderTpl(); toast('Modèle d’origine rétabli'); });
   $('#v-set').addEventListener('input', (e) => { const i = e.target; if (!i.dataset.s) return; setP(S, i.dataset.s, i.value); store.set('chalet.settings', S); if (i.dataset.s === 'hubUrl') { window.Agenda.reset(); window.Hub.init(S.hubUrl); } });
   $('#tok').addEventListener('input', (e) => { window.Agenda.token.set(e.target.value.trim()); window.Agenda.reset(); });
-  $('#pass').addEventListener('input', (e) => window.Coffre.pass.set(e.target.value));
+  $('#pass').addEventListener('input', (e) => { window.Coffre.pass.set(e.target.value); window.Demandes.ensureKey().then(() => noteD()); });
   $('#topBtn').addEventListener('click', () => { if (window.Hub.ready) window.Hub.sync(); else syncContracts(); });
   $('#sigBtn').addEventListener('click', () => $('#sigFile').click());
   $('#sigFile').addEventListener('change', (e) => {
@@ -307,8 +467,10 @@
   // ---------- démarrage ----------
   $('#logo').src = window.ASSETS.logo;
   window.Hub.init(S.hubUrl);
-  window.Hub.on(() => { if (reconcile() && $('#v-list').classList.contains('on')) renderList(); if (!window.Hub.busy) syncContracts(); });
+  window.Hub.on(() => { if (reconcile() && $('#v-list').classList.contains('on')) renderList(); if (!window.Hub.busy) { syncContracts(); window.Demandes.ensureKey().then(() => { renderDem(); noteD(); }); } });
   noteC();
+  const noteD = () => { $('#demCle').hidden = window.Demandes.state !== 'illisible'; };
+  $('#demCleBtn').addEventListener('click', async () => { if (!window.confirm('Créer une nouvelle clé de réception ? Les coordonnées des demandes déjà reçues ne seront plus lisibles dans l’app (elles restent dans les e-mails).')) return; await window.Demandes.renew(); noteD(); toast('Nouvelle clé de réception'); });
   cur = blank(); show('list');
   if (window.Hub.ready) window.Hub.sync();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && window.Hub.ready) window.Hub.sync(); });

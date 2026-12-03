@@ -30,6 +30,16 @@
     return { nuits, pers, base, extra, heb, supp, animaux, suppAnimaux, sousTotal, menage, remise, total, arrhes, solde: total - arrhes };
   }
 
+  // Échéances d'un contrat. Le solde est dû « soldeJours » jours avant l'arrivée ; le nombre est figé dans le contrat à sa création.
+  // Sans ce nombre (contrats d'avant la version 1.8), ou si cette date est déjà passée quand le contrat est établi, il est dû le jour de l'arrivée.
+  function echeances(c, s) {
+    const N = Math.round(num(c.soldeJours)), ok = !!(c.arrivee && c.etabliLe);
+    const iso = (x) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+    const avant = ok && N > 0 && iso(addDays(c.arrivee, -N)) > c.etabliLe;
+    return { limAnnul: c.arrivee ? addDays(c.arrivee, -num(s.annulJours)) : null, limRetour: c.etabliLe ? addDays(c.etabliLe, num(s.delaiRetour)) : null,
+      limSolde: c.arrivee ? (avant ? addDays(c.arrivee, -N) : d(c.arrivee)) : null, soldeAvant: avant, soldeJours: N };
+  }
+
   function check(c, s) {
     const k = compute(c), e = [];
     if (!c.loc.nom.trim()) e.push('Le nom du locataire est vide.');
@@ -68,8 +78,7 @@
   function build(c, s, assets) {
     const k = compute(c), b = s.bailleur, L = c.loc;
     const arr = d(c.arrivee), dep = d(c.depart);
-    const limAnnul = addDays(c.arrivee, -num(s.annulJours));
-    const limRetour = addDays(c.etabliLe, num(s.delaiRetour));
+    const E = echeances(c, s), limAnnul = E.limAnnul, limRetour = E.limRetour, limSolde = E.limSolde;
     const J = num(s.annulJours), R = num(s.delaiRetour), kwh = num(s.kwh);
     const hA = s.heureArrivee, hD = s.heureDepart;
     const ev = (a, z) => Math.round(a * kwh) + ' à ' + Math.round(z * kwh) + ' €';
@@ -94,7 +103,8 @@
     if (k.remise > 0) row('Remise' + (c.remiseLibelle ? ' « ' + c.remiseLibelle + ' »' : ''), 'Discount  ·  Descuento', '− ' + eur(k.remise));
     row('Total du séjour', 'Total for the stay  ·  Total de la estancia', eur(k.total), 'tot');
     row('Arrhes (' + num(c.arrhesPct) + ' %), à verser à la réservation', 'Booking deposit, payable on booking  ·  Señal, a abonar al reservar', eur(k.arrhes), 'pay');
-    row('Solde, à verser au plus tard le jour de l’arrivée', 'Balance, payable no later than the day of arrival  ·  Resto, a abonar como máximo el día de llegada', eur(k.solde), 'pay');
+    if (E.soldeAvant) row('Solde, à verser au plus tard le ' + mid(limSolde, 'fr-FR'), 'Balance, payable by ' + mid(limSolde, 'en-GB') + '  ·  Resto, a abonar a más tardar el ' + mid(limSolde, 'es-ES'), eur(k.solde), 'pay');
+    else row('Solde, à verser au plus tard le jour de l’arrivée', 'Balance, payable no later than the day of arrival  ·  Resto, a abonar como máximo el día de llegada', eur(k.solde), 'pay');
 
     const bandCell = (kk, v, sm) => ({ stack: [{ text: kk.toUpperCase(), fontSize: 5.8, color: '#c9dadd', characterSpacing: 0.6 }, { text: v, bold: true, fontSize: 9.6, color: '#ffffff', margin: [0, 2, 0, 0] }, { text: sm, fontSize: 7, color: '#d7e4e6' }], fillColor: C.lake, margin: [3, 3, 3, 3] });
     const emails = [b.email1, b.email2].filter(Boolean).join('\n');
@@ -145,9 +155,9 @@
         { table: { widths: ['*', 70], body: price }, layout: { hLineWidth: (i) => (i === 0 ? 0 : 0.5), hLineColor: () => C.line, vLineWidth: () => 0, paddingTop: () => 4, paddingBottom: () => 4, paddingLeft: () => 6, paddingRight: () => 6 } }]),
 
       sec([h(5, 'Réservation et paiement', 'Booking and payment · Reserva y pago'),
-        fr('La réservation devient ferme à réception par le bailleur **des arrhes de ' + eur(k.arrhes) + '** et d’un exemplaire du présent contrat **paraphé sur chaque page, daté et signé** avec la mention « Lu et approuvé », au plus tard le **' + mid(limRetour, 'fr-FR') + '**, soit ' + R + ' jours après l’envoi du contrat. Passé ce délai, le bailleur peut disposer librement du logement. Le solde de **' + eur(k.solde) + '** est réglé au plus tard le jour de l’arrivée, avant la remise des clés. Règlements acceptés : virement bancaire (coordonnées communiquées par le bailleur), chèque ou espèces contre reçu.'),
-        tr('The booking becomes firm once the lessor has received the ' + eurEn(k.arrhes) + ' booking deposit and a copy of this agreement initialled on every page, dated and signed with the words “Read and approved”, by ' + mid(limRetour, 'en-GB') + ' (' + R + ' days after the agreement is sent). After that date the lessor may let the property to someone else. The balance of ' + eurEn(k.solde) + ' is due no later than the day of arrival, before the keys are handed over. Payment by bank transfer (details supplied by the lessor), cheque or cash against receipt.',
-          'La reserva es firme cuando el arrendador recibe la señal de ' + eur(k.arrhes) + ' y un ejemplar de este contrato rubricado en cada página, fechado y firmado con la mención «Leído y conforme», a más tardar el ' + mid(limRetour, 'es-ES') + ' (' + R + ' días después del envío del contrato). Pasado ese plazo, el arrendador puede disponer libremente del alojamiento. El resto de ' + eur(k.solde) + ' se abona como máximo el día de llegada, antes de la entrega de llaves. Pago por transferencia bancaria (datos facilitados por el arrendador), cheque o efectivo con recibo.')]),
+        fr('La réservation devient ferme à réception par le bailleur **des arrhes de ' + eur(k.arrhes) + '** et d’un exemplaire du présent contrat **paraphé sur chaque page, daté et signé** avec la mention « Lu et approuvé », au plus tard le **' + mid(limRetour, 'fr-FR') + '**, soit ' + R + ' jours après l’envoi du contrat. Passé ce délai, le bailleur peut disposer librement du logement. Le solde de **' + eur(k.solde) + '** est réglé ' + (E.soldeAvant ? 'au plus tard le **' + mid(limSolde, 'fr-FR') + '**, soit ' + E.soldeJours + ' jours avant l’arrivée.' : 'au plus tard le jour de l’arrivée, avant la remise des clés.') + ' Règlements acceptés : virement bancaire (coordonnées communiquées par le bailleur), chèque ou espèces contre reçu.'),
+        tr('The booking becomes firm once the lessor has received the ' + eurEn(k.arrhes) + ' booking deposit and a copy of this agreement initialled on every page, dated and signed with the words “Read and approved”, by ' + mid(limRetour, 'en-GB') + ' (' + R + ' days after the agreement is sent). After that date the lessor may let the property to someone else. The balance of ' + eurEn(k.solde) + (E.soldeAvant ? ' is due by ' + mid(limSolde, 'en-GB') + ', ' + E.soldeJours + ' days before arrival.' : ' is due no later than the day of arrival, before the keys are handed over.') + ' Payment by bank transfer (details supplied by the lessor), cheque or cash against receipt.',
+          'La reserva es firme cuando el arrendador recibe la señal de ' + eur(k.arrhes) + ' y un ejemplar de este contrato rubricado en cada página, fechado y firmado con la mención «Leído y conforme», a más tardar el ' + mid(limRetour, 'es-ES') + ' (' + R + ' días después del envío del contrato). Pasado ese plazo, el arrendador puede disponer libremente del alojamiento. El resto de ' + eur(k.solde) + (E.soldeAvant ? ' se abona a más tardar el ' + mid(limSolde, 'es-ES') + ', ' + E.soldeJours + ' días antes de la llegada.' : ' se abona como máximo el día de llegada, antes de la entrega de llaves.') + ' Pago por transferencia bancaria (datos facilitados por el arrendador), cheque o efectivo con recibo.')]),
 
       sec([h(6, 'Dépôt de garantie', 'Security deposit · Depósito de garantía'),
         fr('Un dépôt de garantie de **' + eur(num(c.depot)) + '** est remis à l’arrivée, par chèque, en espèces (contre reçu) ou par empreinte bancaire Swikly. Il n’est pas un acompte sur le prix. Il est restitué — ou l’empreinte levée — dans un délai maximal de **7 jours** après le départ, déduction faite, sur justificatifs, du coût de remise en état des dégradations, du remplacement des objets manquants ou détériorés et, le cas échéant, d’un ménage supplémentaire. Si le dépôt ne suffit pas, le locataire s’engage à régler la différence.'),
@@ -212,5 +222,5 @@
 
   const fileName = (c) => 'Contrat-Chalet-Sciez-' + c.arrivee + '-' + (c.loc.nom.trim().split(/\s+/)[0] || 'locataire').normalize('NFD').replace(/[^A-Za-z-]/g, '') + '.pdf';
 
-  root.Contrat = { compute, check, build, fileName, eur, dmy, num };
+  root.Contrat = { compute, check, echeances, build, fileName, eur, dmy, num };
 })(typeof window !== 'undefined' ? window : globalThis);

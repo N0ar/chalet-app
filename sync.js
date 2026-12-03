@@ -12,7 +12,8 @@
   const base = (u) => String(u || '').trim().replace(/\/(feed|data)\/.*$/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
   const url = () => { const b = base(hub), t = window.Agenda.token.get(); return b && t ? b + '/data/app.json?key=' + encodeURIComponent(t) : ''; };
   const shape = (d) => { d = d && typeof d === 'object' && !Array.isArray(d) ? d : {}; if (!d.suivi || typeof d.suivi !== 'object') d.suivi = {}; if (!d.sejours || typeof d.sejours !== 'object') d.sejours = {};
-    if (!d.contrats || typeof d.contrats !== 'object') d.contrats = {}; if (!d.contrats.items || typeof d.contrats.items !== 'object') d.contrats.items = {}; return d; };
+    if (!d.contrats || typeof d.contrats !== 'object') d.contrats = {}; if (!d.contrats.items || typeof d.contrats.items !== 'object') d.contrats.items = {};
+    if (!d.demandes || typeof d.demandes !== 'object') d.demandes = {}; if (!d.demandes.items || typeof d.demandes.items !== 'object') d.demandes.items = {}; return d; };
   // Fusion : pour les tarifs comme pour chaque séjour suivi, la modification la plus récente l'emporte.
   const newer = (a, b) => (!a ? b : !b ? a : String(a.maj || '') >= String(b.maj || '') ? a : b);
   function merge(loc, rem) {
@@ -23,6 +24,10 @@
     o.suivi = each(loc.suivi, rem.suivi);
     o.sejours = each(loc.sejours, rem.sejours); // dates des contrats directs, pour bloquer le calendrier
     o.contrats = { items: each(loc.contrats.items, rem.contrats.items) }; // contrats chiffrés, un bloc par contrat
+    // Demandes du site : le hub fait foi ; l'appareil ne peut que marquer une demande comme traitée, et publier la clé de réception.
+    const di = Object.assign({}, rem.demandes.items); Object.keys(loc.demandes.items).forEach((k) => { const l = loc.demandes.items[k]; if (l && l.del && di[k] && !di[k].del) di[k] = l; });
+    o.demandes = { items: di }; const rc = rem.demandes.cle, lc = loc.demandes.cle, cle = lc && rc && lc.remplace === rc.maj ? lc : rc || lc;
+    if (cle) o.demandes.cle = cle; // la clé du hub n'est remplacée que sur demande explicite
     return o;
   }
   const fail = (s) => new Error(s === 403 ? 'Le jeton a été refusé. Le partage demande le jeton de l’application (Réglages).'
@@ -63,5 +68,5 @@
     return st.at ? 'Partagé via le hub' : 'Pas encore synchronisé';
   }
   window.Hub = { init(h) { hub = h; }, data: () => (st.data = shape(st.data)), sync, change, status, on(f) { subs.push(f); },
-    get busy() { return busy; }, get ready() { return !!url(); } };
+    get busy() { return busy; }, get synced() { return st.at > 0; }, get ready() { return !!url(); } };
 })();
