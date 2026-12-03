@@ -15,7 +15,15 @@ Installation sur iPhone : ouvrir l'adresse du site dans Safari, bouton Partager,
 - **Solde.** Pour les nouveaux contrats, le solde est dû 21 jours avant l'arrivée (réglage « Solde dû »). Le nombre de jours est figé dans le contrat à sa création. Si cette date est déjà passée quand le contrat est établi, le solde reste dû le jour de l'arrivée.
 - **Messages.** `messages.js` contient sept modèles en français et en anglais (envoi du contrat, dates non disponibles, relance, confirmation, rappel du solde, informations d'arrivée, après le séjour). L'app remplit le modèle avec les valeurs du contrat et l'ouvre dans la messagerie de l'appareil, avec le PDF joint pour l'envoi du contrat. Elle n'envoie rien elle-même. Les modèles et l'IBAN se règlent dans Réglages et restent sur l'appareil.
 
-### Demande reçue et vérification des dates
+### Demandes du site reçues dans l'app (version 1.9)
+
+- **Arrivée.** Une demande faite sur le site est déposée dans le hub par la fonction d'envoi du site, en plus de l'e-mail. Elle apparaît en tête de l'onglet Contrats, sous « Demandes reçues ». La toucher ouvre un contrat déjà rempli (dates, personnes, animaux, nom, e-mail, téléphone, adresse), avec la disponibilité vérifiée. Rien n'est enregistré tant que le contrat n'est pas créé.
+- **Chiffrement.** Les dates et le nombre de personnes voyagent en clair. Le nom, les coordonnées et le message sont chiffrés par le site avec une clé publique que l'app publie dans le hub (`data.demandes.cle.pub`, ECDH P-256, puis HKDF-SHA-256 et AES-256-GCM). La clé privée correspondante est rangée dans le hub, chiffrée avec la phrase secrète des Réglages : tout appareil qui connaît la phrase lit les demandes, le hub ne le peut pas. La clé est créée par le premier appareil qui a une phrase secrète ; tant qu'elle n'existe pas, le site ne dépose que les dates. Une clé existante n'est jamais remplacée toute seule : si la phrase a changé partout, les Réglages proposent d'en créer une nouvelle.
+- **Trois issues.** Créer le contrat (les dates passent en option), répondre « Dates non disponibles » (message prêt, sans contrat ni blocage de dates), ou écarter la demande. Dans les trois cas la demande est marquée traitée dans le hub (`{del: true}`) et disparaît de tous les appareils. C'est tout ce que l'app peut écrire sur une demande.
+- **Rappel.** Une demande laissée sans suite plus de 24 heures déclenche le rappel par e-mail du hub.
+- **Secours.** La zone « Demande reçue » (e-mail collé) reste disponible dans un nouveau contrat.
+
+### Demande collée et vérification des dates
 
 - **Demande collée.** Dans un nouveau contrat, la zone « Demande reçue » accepte l'e-mail envoyé par le formulaire du site : les dates, le nombre de personnes (adultes + enfants), les animaux, le nom, l'e-mail et le téléphone sont repris. Rien n'est envoyé ailleurs : le texte est lu sur l'appareil.
 - **Disponibilité.** Dès que les deux dates sont saisies, l'app les compare à tous les calendriers du hub et l'annonce sous les dates : chalet libre (vert), dates déjà prises avec le canal concerné (rouge, et confirmation demandée avant de créer le contrat), ou vérification impossible si le hub ne répond pas.

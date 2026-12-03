@@ -1,6 +1,6 @@
 /* Le Chalet Sciez — application de contrats. Tout est stocké sur l'appareil (localStorage). */
 (function () {
-  const VERSION = '1.8';
+  const VERSION = '1.9';
   const $ = (q) => document.querySelector(q), $$ = (q) => Array.from(document.querySelectorAll(q));
   const { compute, check, echeances, build, fileName, eur, dmy, num } = window.Contrat;
 
@@ -74,7 +74,47 @@
 
   // ---------- liste ----------
   const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  // ---------- demandes reçues du site (déposées dans le hub) ----------
+  const nomDe = (n) => { const m = String(n || '').trim().split(/\s+/); return m.length === 2 ? m[0] + ' ' + m[1].toUpperCase() : m.join(' '); }; // « Camille DUPONT » : les messages diront « Bonjour Camille »
+  const gens = (q) => [[q.adultes, 'adulte'], [q.enfants, 'enfant'], [q.animaux, 'animal', 'animaux']].filter((x) => x[0] > 0).map((x) => x[0] + ' ' + (x[0] > 1 ? x[2] || x[1] + 's' : x[1])).join(', ');
+  let demN = 0;
+  async function renderDem() {
+    const box = $('#demBox'), el = $('#demList'), L = window.Demandes.list(), n = ++demN;
+    box.hidden = !L.length; if (!L.length) { el.textContent = ''; return; }
+    const noms = await Promise.all(L.map((q) => window.Demandes.open(q.id).then((o) => (o && o.nom ? nomDe(o.nom) : ''))));
+    if (n !== demN) return;
+    el.textContent = '';
+    L.forEach((q, i) => {
+      const a = document.createElement('a'); a.href = '#'; a.className = 'dem';
+      const [, m, j] = (q.start || '--').split('-');
+      const d = document.createElement('div'); d.className = 'd'; d.append(String(Number(j) || '?'));
+      const sm = document.createElement('small'); sm.textContent = MOIS[Number(m) - 1] || 'dates'; d.append(sm);
+      const t = document.createElement('div'); t.className = 'n';
+      const b = document.createElement('b'); b.textContent = noms[i] || 'Demande du site';
+      const sp = document.createElement('span'); sp.textContent = (q.start && q.end ? 'du ' + dmy(q.start).slice(0, 5) + ' au ' + dmy(q.end).slice(0, 5) : 'dates à préciser') + ' · ' + gens(q);
+      t.append(b, sp);
+      const p = document.createElement('div'); p.className = 'p'; p.textContent = q.total == null ? '' : eur(q.total);
+      const r = document.createElement('small'); r.textContent = q.recu ? 'reçue le ' + dmy(String(q.recu).slice(0, 10)).slice(0, 5) : ''; p.append(r);
+      a.append(d, t, p); a.addEventListener('click', (e) => { e.preventDefault(); openDem(q); }); el.append(a);
+    });
+    const st = window.Demandes.state, lisible = noms.some(Boolean) || !L.some((q) => q.secret);
+    $('#demNote').hidden = lisible;
+    $('#demNote').textContent = st === 'sansphrase' ? 'Pour lire le nom et les coordonnées, indiquez la phrase secrète dans les Réglages.' : 'Les coordonnées ne peuvent pas être lues sur cet appareil : la phrase secrète n’est pas la bonne. Elles sont aussi dans l’e-mail de demande.';
+  }
+  // Une demande touchée ouvre un contrat déjà rempli ; rien n'est enregistré tant que le contrat n'est pas créé.
+  async function openDem(q) {
+    const o = (await window.Demandes.open(q.id)) || {}, c = blank();
+    Object.assign(c, { arrivee: q.start || '', depart: q.end || '', personnes: (q.adultes || 0) + (q.enfants || 0) || '', animaux: q.animaux || 0, demande: q.id, demMsg: String(o.message || '') });
+    Object.assign(c.loc, { nom: nomDe(o.nom), email: o.email || '', tel: o.tel || '', adresse: o.adresse || '', cpVille: o.cpVille || '' });
+    openForm(c);
+    if (!o.email) toast(q.secret ? 'Coordonnées illisibles ici : reprenez-les dans l’e-mail' : 'Demande sans coordonnées : reprenez-les dans l’e-mail');
+  }
+  function closeDem(c) { if (!c.demande) return; window.Demandes.done(c.demande); delete c.demande; delete c.demMsg; }
+  $('#demNon').addEventListener('click', () => { if (!cur.loc.email) { toast('Adresse e-mail du voyageur manquante'); return; } openMsg('indispo', false); });
+  $('#demDel').addEventListener('click', () => { if (!window.confirm('Écarter cette demande sans répondre ? Elle disparaît de la liste sur tous les appareils.')) return; closeDem(cur); toast('Demande écartée'); show('list'); });
+
   function renderList() {
+    renderDem();
     const el = $('#list'); el.textContent = '';
     if (!contracts.length) {
       const d = document.createElement('div'); d.className = 'empty';
@@ -102,7 +142,8 @@
     $$('#form [data-k]').forEach((i) => { const v = getP(cur, i.dataset.k); i.value = v == null ? '' : v; });
     $('#delBtn').hidden = !contracts.some((x) => x.id === cur.id);
     $('#err').hidden = true;
-    $('#pasteBox').hidden = contracts.some((x) => x.id === cur.id); $('#pasteTxt').value = '';
+    $('#pasteBox').hidden = !!cur.demande || contracts.some((x) => x.id === cur.id); $('#pasteTxt').value = '';
+    $('#demForm').hidden = !cur.demande; $('#demMsg').hidden = !cur.demMsg; $('#demMsg').textContent = cur.demMsg ? 'Message du voyageur : ' + cur.demMsg : '';
     applyPrix(); applyAuto(); refresh(); showRule(); showDispo(); renderSuivi(); renderResa(); show('form');
   }
   // ---------- demande reçue du site : l'e-mail collé remplit le contrat ----------
@@ -282,6 +323,7 @@
   $('#msgCopy').addEventListener('click', () => copy($('#msgObj').value + '\n\n' + $('#msgTxt').value, 'Message copié'));
   $('#msgClose').addEventListener('click', () => $('#msgSheet').classList.remove('on'));
   function sent() { // le message d'envoi du contrat coche « Contrat envoyé »
+    if (msg.type === 'indispo' && cur.demande) { closeDem(cur); $('#msgSheet').classList.remove('on'); toast('Demande classée'); show('list'); return; } // refus en un geste : la demande est traitée, aucune date n'est bloquée
     const st = contracts.find((x) => x.id === cur.id); if (!st || msg.type !== 'contrat' || (st.suivi || {}).envoye) return;
     st.suivi = Object.assign({}, st.suivi, { envoye: today() }); cur.suivi = Object.assign({}, st.suivi);
     store.set('chalet.contracts', contracts); shareSuivi(st); renderSuivi(); renderResa();
@@ -332,7 +374,7 @@
   });
   function save() {
     const i = contracts.findIndex((x) => x.id === cur.id);
-    cur.maj = stamp();
+    cur.maj = stamp(); closeDem(cur); $('#demForm').hidden = true; // le contrat créé, la demande est traitée
     if (cur.opt && !cur.optionProl && cur.etabliLe) cur.optionFin = plus(cur.etabliLe, Math.round(num(S.delaiRetour))); // même date que dans le contrat
     const copy = JSON.parse(JSON.stringify(cur));
     if (i >= 0) contracts[i] = copy; else contracts.push(copy);
@@ -391,7 +433,7 @@
   $('#tplReset').addEventListener('click', () => { S.messages = Object.assign({}, S.messages); delete S.messages[tKey()]; store.set('chalet.settings', S); renderTpl(); toast('Modèle d’origine rétabli'); });
   $('#v-set').addEventListener('input', (e) => { const i = e.target; if (!i.dataset.s) return; setP(S, i.dataset.s, i.value); store.set('chalet.settings', S); if (i.dataset.s === 'hubUrl') { window.Agenda.reset(); window.Hub.init(S.hubUrl); } });
   $('#tok').addEventListener('input', (e) => { window.Agenda.token.set(e.target.value.trim()); window.Agenda.reset(); });
-  $('#pass').addEventListener('input', (e) => window.Coffre.pass.set(e.target.value));
+  $('#pass').addEventListener('input', (e) => { window.Coffre.pass.set(e.target.value); window.Demandes.ensureKey().then(() => noteD()); });
   $('#topBtn').addEventListener('click', () => { if (window.Hub.ready) window.Hub.sync(); else syncContracts(); });
   $('#sigBtn').addEventListener('click', () => $('#sigFile').click());
   $('#sigFile').addEventListener('change', (e) => {
@@ -425,8 +467,10 @@
   // ---------- démarrage ----------
   $('#logo').src = window.ASSETS.logo;
   window.Hub.init(S.hubUrl);
-  window.Hub.on(() => { if (reconcile() && $('#v-list').classList.contains('on')) renderList(); if (!window.Hub.busy) syncContracts(); });
+  window.Hub.on(() => { if (reconcile() && $('#v-list').classList.contains('on')) renderList(); if (!window.Hub.busy) { syncContracts(); window.Demandes.ensureKey().then(() => { renderDem(); noteD(); }); } });
   noteC();
+  const noteD = () => { $('#demCle').hidden = window.Demandes.state !== 'illisible'; };
+  $('#demCleBtn').addEventListener('click', async () => { if (!window.confirm('Créer une nouvelle clé de réception ? Les coordonnées des demandes déjà reçues ne seront plus lisibles dans l’app (elles restent dans les e-mails).')) return; await window.Demandes.renew(); noteD(); toast('Nouvelle clé de réception'); });
   cur = blank(); show('list');
   if (window.Hub.ready) window.Hub.sync();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && window.Hub.ready) window.Hub.sync(); });
