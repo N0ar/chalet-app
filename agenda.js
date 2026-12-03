@@ -150,5 +150,12 @@
     });
   }
 
-  window.Agenda = { open, token, reset() { data = null; error = ''; cache.set(null); } };
+  // Séjours connus du hub, pour vérifier des dates avant de créer un contrat. Rend null si rien n'a pu être lu.
+  async function events(hubUrl) {
+    hub = hubUrl; if (!data) data = cache.get();
+    if (!month) { const n = new Date(); month = new Date(n.getFullYear(), n.getMonth(), 1, 12); }
+    if (!data || Date.now() - data.at > 5 * 60 * 1000) await load(false);
+    return data ? { events: data.events, at: data.at, frais: Date.now() - data.at <= 5 * 60 * 1000 } : null;
+  }
+  window.Agenda = { open, token, events, nom: (id) => src(id).n, reset() { data = null; error = ''; cache.set(null); } };
 })();

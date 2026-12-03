@@ -23,7 +23,7 @@ header.top h1{ font-size:17px; margin:0; font-weight:650; flex:1; }
 header.top button{ background:rgba(255,255,255,.16); color:#fff; border:0; border-radius:9px; padding:8px 12px; font-size:15px; font-weight:600; min-height:40px; }
 header.top #setBtn{ padding:8px; width:40px; display:flex; align-items:center; justify-content:center; }
 header.top #setBtn svg{ width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-header.top [hidden]{ display:none !important; }
+[hidden]{ display:none !important; }
 main{ max-width:640px; margin:0 auto; padding:14px 16px 24px; }
 .view{ display:none; } .view.on{ display:block; }
 h2{ font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); margin:20px 4px 8px; font-weight:650; }
@@ -127,6 +127,11 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
 .list .p small.bad{ color:var(--bad); background:#f7e1dd; }
 .ta,.in1{ display:block; width:100%; box-sizing:border-box; border:1px solid var(--line); border-radius:10px; padding:10px; font:inherit; font-size:15px; line-height:1.4; background:var(--card); color:var(--ink); margin-top:8px; }
 .ta{ min-height:210px; resize:vertical; }
+.ta.short{ min-height:96px; }
+#dispo{ border-radius:12px; padding:10px 14px; font-size:14px; margin-top:10px; }
+#dispo.ok{ background:#e3f3e8; color:#23653b; }
+#dispo.ko{ background:#fdecea; color:var(--bad); font-weight:600; }
+#dispo.na{ background:#fff4d6; color:#7a5a06; }
 .sheet .in{ max-height:92vh; overflow:auto; }
 .sheet .to{ color:var(--lake); font-weight:600; margin-top:6px; }
 .btn.small{ padding:11px; font-size:15px; margin-top:10px; }
@@ -145,6 +150,13 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
   <!-- Formulaire -->
   <section class="view" id="v-form">
     <form id="form" autocomplete="off" novalidate>
+      <div id="pasteBox" hidden>
+        <h2>Demande reçue</h2>
+        <div class="card">
+          <textarea class="ta short" id="pasteTxt" aria-label="E-mail de demande" placeholder="Collez ici l’e-mail de demande reçu du site : le contrat se remplit tout seul."></textarea>
+          <button class="btn sec small" type="button" id="pasteBtn">Remplir le contrat</button>
+        </div>
+      </div>
       <div id="resaBox" hidden>
         <h2>Réservation</h2>
         <div class="card">
@@ -166,6 +178,8 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
         <div class="f"><label for="bebes">Bébés</label><input type="number" inputmode="numeric" min="0" id="bebes" data-k="bebes"></div>
         <div class="f"><label for="animaux">Animaux</label><input type="number" inputmode="numeric" min="0" id="animaux" data-k="animaux"></div>
       </div>
+
+      <div id="dispo" hidden></div>
 
       <h2>Locataire</h2>
       <div class="card">

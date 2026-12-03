@@ -102,7 +102,37 @@
     $$('#form [data-k]').forEach((i) => { const v = getP(cur, i.dataset.k); i.value = v == null ? '' : v; });
     $('#delBtn').hidden = !contracts.some((x) => x.id === cur.id);
     $('#err').hidden = true;
-    applyPrix(); applyAuto(); refresh(); showRule(); renderSuivi(); renderResa(); show('form');
+    $('#pasteBox').hidden = contracts.some((x) => x.id === cur.id); $('#pasteTxt').value = '';
+    applyPrix(); applyAuto(); refresh(); showRule(); showDispo(); renderSuivi(); renderResa(); show('form');
+  }
+  // ---------- demande reçue du site : l'e-mail collé remplit le contrat ----------
+  function parseDemande(t) {
+    const g = (re) => { const m = re.exec(t); return m ? m[1].trim() : ''; }, n = (re) => Math.max(0, parseInt(g(re), 10) || 0);
+    const d = /S[ée]jour\s*:\s*du\s+(\d{4}-\d\d-\d\d)\s+au\s+(\d{4}-\d\d-\d\d)/i.exec(t);
+    const nom = g(/^\s*Nom\s*:\s*(.+)$/im), email = g(/^\s*E-?mail\s*:\s*(\S+@\S+)\s*$/im), tel = g(/^\s*T[ée]l[ée]phone\s*:\s*(.+)$/im);
+    if (!d && !nom && !email) return null;
+    return { arrivee: d ? d[1] : '', depart: d ? d[2] : '', personnes: n(/^\s*Adultes\s*:\s*(\d+)/im) + n(/^\s*Enfants\s*:\s*(\d+)/im) || '', animaux: n(/^\s*Animaux\s*:\s*(\d+)/im),
+      loc: { nom, email, tel: /non renseign/i.test(tel) ? '' : tel } };
+  }
+  $('#pasteBtn').addEventListener('click', () => {
+    const d = parseDemande($('#pasteTxt').value);
+    if (!d) { toast('Je ne reconnais pas cette demande'); return; }
+    const c = blank(); c.id = cur.id; Object.assign(c, { arrivee: d.arrivee, depart: d.depart, personnes: d.personnes, animaux: d.animaux }); Object.assign(c.loc, d.loc);
+    openForm(c); toast('Contrat rempli : vérifiez, puis complétez l’adresse');
+  });
+  // ---------- disponibilité : les dates du contrat sont comparées à tous les calendriers du hub ----------
+  let dispoN = 0, dispoPris = false;
+  async function showDispo() {
+    const box = $('#dispo'), a = cur.arrivee, d = cur.depart, n = ++dispoN; dispoPris = false;
+    if (!a || !d || d <= a) { box.hidden = true; return; }
+    box.hidden = false; box.className = 'na'; box.textContent = 'Vérification des dates…';
+    let r = null; try { r = await window.Agenda.events(S.hubUrl); } catch (e) { /* pas de hub : signalé plus bas */ }
+    if (n !== dispoN) return;
+    const moi = (contracts.find((x) => x.id === cur.id) || {}), mien = (e) => e.source === 'app' && e.start === moi.arrivee && e.end === moi.depart;
+    const vus = {}, pris = (r ? r.events : []).concat(stays()).filter((e) => e.start < d && e.end > a && !mien(e)).filter((e) => { const k = e.start + e.end; if (vus[k]) return false; vus[k] = 1; return true; });
+    if (pris.length) { dispoPris = true; box.className = 'ko'; box.textContent = 'Dates déjà prises : ' + pris.map((e) => 'du ' + dmy(e.start) + ' au ' + dmy(e.end) + ' (' + window.Agenda.nom(e.source) + ')').join(', ') + '.'; }
+    else if (!r) { box.className = 'na'; box.textContent = 'Disponibilité non vérifiée : le hub ne répond pas. Regardez l’agenda avant d’envoyer le contrat.'; }
+    else { box.className = r.frais ? 'ok' : 'na'; box.textContent = r.frais ? 'Chalet libre du ' + dmy(a) + ' au ' + dmy(d) + '.' : 'Chalet libre du ' + dmy(a) + ' au ' + dmy(d) + ' d’après les dernières données connues (hub injoignable).'; }
   }
   // Le suivi est partagé via le hub sous la seule clé des dates du séjour : ni nom ni coordonnées.
   const skey = (c) => (c.arrivee && c.depart ? c.arrivee + '_' + c.depart : '');
@@ -295,7 +325,7 @@
     $('#err').hidden = true;
     // Proposer un départ 7 nuits après l'arrivée tant que le départ est vide.
     if (i.dataset.k === 'arrivee' && i.value && !cur.depart) { const [y, m, j] = i.value.split('-').map(Number); const t = new Date(y, m - 1, j + 7, 12); cur.depart = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); $('#depart').value = cur.depart; }
-    if (i.dataset.k === 'arrivee' || i.dataset.k === 'depart') { applyPrix(); showRule(); }
+    if (i.dataset.k === 'arrivee' || i.dataset.k === 'depart') { applyPrix(); showRule(); showDispo(); }
     if (i.dataset.k === 'arrivee' || i.dataset.k === 'depart' || i.dataset.k === 'animaux') applyAuto();
     refresh();
   });
@@ -305,12 +335,13 @@
     if (cur.opt && !cur.optionProl && cur.etabliLe) cur.optionFin = plus(cur.etabliLe, Math.round(num(S.delaiRetour))); // même date que dans le contrat
     const copy = JSON.parse(JSON.stringify(cur));
     if (i >= 0) contracts[i] = copy; else contracts.push(copy);
-    store.set('chalet.contracts', contracts); $('#delBtn').hidden = false; if (copy.suivi && Object.keys(copy.suivi).length) shareSuivi(copy); shareStays(); renderSuivi(); renderResa(); syncContracts();
+    store.set('chalet.contracts', contracts); $('#delBtn').hidden = false; $('#pasteBox').hidden = true; if (copy.suivi && Object.keys(copy.suivi).length) shareSuivi(copy); shareStays(); renderSuivi(); renderResa(); syncContracts();
   }
   $('#genBtn').addEventListener('click', () => {
     const errs = check(cur, S), box = $('#err');
     box.textContent = ''; box.hidden = !errs.length;
     if (errs.length) { errs.forEach((t) => { const p = document.createElement('p'); p.textContent = t; box.append(p); }); box.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    if (dispoPris && !window.confirm('Ces dates sont déjà prises d’après l’agenda. Créer le contrat quand même ?')) return;
     const btn = $('#genBtn'); btn.disabled = true; btn.textContent = 'Création en cours…';
     save();
     const done = () => { btn.disabled = false; btn.textContent = 'Créer le contrat PDF'; };
