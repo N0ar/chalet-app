@@ -1,6 +1,6 @@
 /* Le Chalet Sciez — application de contrats. Tout est stocké sur l'appareil (localStorage). */
 (function () {
-  const VERSION = '1.13';
+  const VERSION = '1.14';
   const $ = (q) => document.querySelector(q), $$ = (q) => Array.from(document.querySelectorAll(q));
   const { compute, check, echeances, build, fileName, eur, dmy, num } = window.Contrat;
 
@@ -340,9 +340,9 @@
     $('#msgTitle').textContent = window.Messages.TYPES.find((x) => x[0] === type)[1];
     $('#msgTo').textContent = st.loc.email ? 'Pour : ' + st.loc.email + ' (toucher pour copier)' : 'Adresse e-mail du locataire non renseignée';
     $('#msgObj').value = m.objet; $('#msgTxt').value = m.texte;
-    $('#msgNote').textContent = msg.pdf ? 'Le contrat PDF est joint. Dans la feuille de partage, choisissez Mail ou Gmail, puis collez l’adresse du destinataire. Envoyez depuis l’adresse du chalet, ou mettez-la en copie : le contrat sera rangé dans Google Drive.'
+    $('#msgNote').textContent = msg.pdf ? 'Le contrat PDF est joint. Dans la feuille de partage, choisissez Mail, puis collez l’adresse du destinataire. Avec Gmail, utilisez le second bouton : Gmail efface les retours à la ligne d’un texte partagé. Envoyez depuis l’adresse du chalet, ou mettez-la en copie : le contrat sera rangé dans Google Drive.'
       : m.joindre ? 'Pensez à joindre ' + m.joindre + ' dans votre messagerie avant d’envoyer.' : 'Le message s’ouvre dans votre messagerie : vous relisez, puis vous envoyez.';
-    $('#sheet').classList.remove('on'); $('#msgSheet').classList.add('on');
+    $('#msgGmail').hidden = !(msg.pdf && navigator.canShare && navigator.clipboard); $('#sheet').classList.remove('on'); $('#msgSheet').classList.add('on');
   }
   const copy = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch (e) { toast('La copie n’a pas fonctionné'); } };
   $('#msgBtn').addEventListener('click', () => openMsg($('#msgType').value, false));
@@ -356,6 +356,16 @@
     st.suivi = Object.assign({}, st.suivi, { envoye: today() }); cur.suivi = Object.assign({}, st.suivi);
     store.set('chalet.contracts', contracts); shareSuivi(st, 'envoye'); renderSuivi(); renderResa();
   }
+  // Gmail sur iPhone efface les retours à la ligne d'un texte reçu par la feuille de partage. Pour lui, seul le PDF est
+  // partagé ; le texte du message est copié, à coller dans Gmail, où il garde sa mise en forme.
+  $('#msgGmail').addEventListener('click', async () => {
+    const st = contracts.find((x) => x.id === cur.id) || cur, objet = $('#msgObj').value, texte = $('#msgTxt').value;
+    if (!msg.pdf) return;
+    const file = new File([msg.pdf], fileName(st), { type: 'application/pdf' });
+    try { await navigator.clipboard.writeText(texte); } catch (e) { toast('Copie impossible : copiez le texte à la main'); return; }
+    toast('Texte copié : collez-le dans Gmail');
+    try { await navigator.share({ files: [file], title: objet }); sent(); $('#msgSheet').classList.remove('on'); } catch (e) { if (e.name !== 'AbortError') toast('Le partage n’a pas fonctionné'); }
+  });
   $('#msgSend').addEventListener('click', async () => {
     const st = contracts.find((x) => x.id === cur.id) || cur, objet = $('#msgObj').value, texte = $('#msgTxt').value;
     if (msg.pdf) {
