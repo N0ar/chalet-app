@@ -21,12 +21,37 @@
   }
   // Publie une clé de réception si le hub n'en a pas encore. Une clé existante n'est jamais remplacée :
   // un autre appareil sait peut-être la lire, et des demandes déjà reçues en dépendent.
-  async function ensureKey() {
+  // stable = la phrase n'est pas en cours de saisie. Tant qu'elle l'est, rien n'est créé ni réparé : sinon la clé serait
+  // chiffrée avec le début de la phrase, et plus aucun appareil ne pourrait l'ouvrir avec la phrase complète.
+  async function ensureKey(stable = true) {
     if (!subtle || !window.Coffre.ready() || !window.Hub.ready) { state = 'sansphrase'; return; }
     if (!window.Hub.synced) return; // tant que le hub n'a pas répondu, on ignore s'il a déjà une clé
-    if (dem().cle) { state = (await privateKey()) ? 'ok' : 'illisible'; return; }
-    if (making || window.Hub.busy) return;
+    if (dem().cle) {
+      if (await privateKey()) { state = 'ok'; return; }
+      state = stable && !window.Hub.busy && (await repair()) ? 'ok' : 'illisible'; return;
+    }
+    if (!stable || making || window.Hub.busy) return;
     await create(null);
+  }
+  // Jusqu'à la version 1.12, la clé pouvait être créée pendant la saisie de la phrase, donc chiffrée avec ses premiers
+  // caractères seulement. Si un début de la phrase actuelle l'ouvre, la même clé est republiée, chiffrée avec la phrase
+  // entière : les demandes déjà reçues redeviennent lisibles sur tous les appareils.
+  let essai = '';
+  async function repair() {
+    const cle = dem().cle, p = window.Coffre.pass.get(), src = cle.priv ? cle.priv.ct + '|' + p : '';
+    if (!src || essai === src || making) return false;
+    essai = src; making = true;
+    try {
+      for (let n = 8; n < p.length; n++) {
+        let jwk = null; try { jwk = await window.Coffre.decAvec(p.slice(0, n), cle.priv); } catch (e) { continue; }
+        if (!jwk || jwk.kty !== 'EC') continue;
+        const sec = await window.Coffre.enc(jwk);
+        if (dem().cle !== cle && (dem().cle || {}).maj !== cle.maj) return false; // la clé a changé entre-temps
+        window.Hub.change(() => { dem().cle = { pub: cle.pub, priv: sec, maj: stamp(), remplace: cle.maj || '' }; });
+        return true;
+      }
+    } catch (e) { /* réparation impossible : l'état reste « illisible » */ } finally { making = false; }
+    return false;
   }
   async function create(old) {
     making = true;
