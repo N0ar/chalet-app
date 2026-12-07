@@ -16,6 +16,10 @@ Installation sur iPhone : ouvrir l'adresse du site dans Safari, bouton Partager,
 - **Solde.** Pour les nouveaux contrats, le solde est dû 21 jours avant l'arrivée (réglage « Solde dû »). Le nombre de jours est figé dans le contrat à sa création. Si cette date est déjà passée quand le contrat est établi, le solde reste dû le jour de l'arrivée.
 - **Messages.** `messages.js` contient sept modèles en français et en anglais (envoi du contrat, dates non disponibles, relance, confirmation, rappel du solde, informations d'arrivée, après le séjour). L'app remplit le modèle avec les valeurs du contrat et l'ouvre dans la messagerie de l'appareil, avec le PDF joint pour l'envoi du contrat. Elle n'envoie rien elle-même. Les modèles et l'IBAN se règlent dans Réglages et restent sur l'appareil.
 
+### Envoi du contrat avec Gmail (version 1.14)
+
+- Gmail sur iPhone efface les retours à la ligne d'un texte reçu par la feuille de partage ; Mail les garde. Le message d'envoi propose donc un second bouton, « Envoyer avec Gmail (texte à coller) » : seul le PDF est partagé, le texte du message est copié, à coller dans Gmail où il garde sa mise en forme. L'adresse du destinataire reste à saisir dans Gmail.
+
 ### Phrase secrète tapée au clavier (version 1.13)
 
 - **Le défaut.** Jusqu'à la version 1.12, la clé de réception des demandes (et les contrats chiffrés) pouvait être créée pendant la saisie de la phrase secrète, dès le huitième caractère : elle était alors chiffrée avec le début de la phrase, et plus aucun appareil ne pouvait l'ouvrir avec la phrase complète. Les demandes arrivaient chiffrées mais illisibles.
