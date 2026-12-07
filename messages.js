@@ -61,7 +61,7 @@
     const k = root.Contrat.compute(c), e = root.Contrat.echeances(c, S), en = lang === 'en', b = S.bailleur || {};
     const manque = (v, quoi) => v || (en ? '[' + quoi + ' : to be filled in]' : '[' + quoi + ' : à compléter]');
     return {
-      'prénom': prenom(c.loc && c.loc.nom), 'date_arrivée': c.arrivee ? jour(D(c.arrivee), lang) : '', 'date_départ': c.depart ? jour(D(c.depart), lang) : '',
+      'prénom': (c.loc && String(c.loc.prenom || '').trim()) || prenom(c.loc && c.loc.nom), 'date_arrivée': c.arrivee ? jour(D(c.arrivee), lang) : '', 'date_départ': c.depart ? jour(D(c.depart), lang) : '',
       nuits: k.nuits + (en ? ' night' : ' nuit') + (k.nuits > 1 ? 's' : ''), personnes: k.pers + (en ? (k.pers > 1 ? ' guests' : ' guest') : (k.pers > 1 ? ' personnes' : ' personne')),
       total: argent(k.total, lang), arrhes: argent(k.arrhes, lang), solde: argent(k.solde, lang), caution: argent(root.Contrat.num(c.depot), lang),
       date_limite_retour: optionFin ? jour(D(optionFin), lang) : jour(e.limRetour, lang), date_solde: jour(e.limSolde, lang),

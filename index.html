@@ -167,6 +167,7 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
       <div id="pasteBox" hidden>
         <h2>Demande reçue</h2>
         <div class="card">
+          <p class="note" id="pasteNote" hidden></p>
           <textarea class="ta short" id="pasteTxt" aria-label="E-mail de demande" placeholder="Collez ici l’e-mail de demande reçu du site : le contrat se remplit tout seul."></textarea>
           <button class="btn sec small" type="button" id="pasteBtn">Remplir le contrat</button>
         </div>
@@ -175,7 +176,7 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
         <h2>Demande du site</h2>
         <div class="card">
           <p class="note" id="demMsg" hidden></p>
-          <p class="note">Le contrat est rempli avec la demande. Si les dates ne conviennent pas, répondez sans créer de contrat.</p>
+          <p class="note" id="demNote2">Le contrat est rempli avec la demande. Si les dates ne conviennent pas, répondez sans créer de contrat.</p>
           <button class="btn sec small" type="button" id="demNon">Répondre « Dates non disponibles »</button>
           <button class="btn sec small" type="button" id="demDel">Écarter la demande</button>
         </div>
@@ -206,7 +207,8 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
 
       <h2>Locataire</h2>
       <div class="card">
-        <div class="f col"><label for="nom">Nom et prénom</label><input id="nom" data-k="loc.nom" placeholder="DUPONT Camille" autocapitalize="words"></div>
+        <div class="f col"><label for="prenom">Prénom</label><input id="prenom" data-k="loc.prenom" placeholder="Camille" autocapitalize="words"></div>
+        <div class="f col"><label for="nom">Nom</label><input id="nom" data-k="loc.nom" placeholder="Dupont" autocapitalize="words"></div>
         <div class="f col"><label for="adresse">Adresse</label><input id="adresse" data-k="loc.adresse" placeholder="12 rue des Lilas"></div>
         <div class="f col"><label for="cpVille">Code postal et ville</label><input id="cpVille" data-k="loc.cpVille" placeholder="75011 Paris"></div>
         <div class="f col"><label for="pays">Pays</label><input id="pays" data-k="loc.pays"></div>
@@ -306,6 +308,7 @@ nav.tabs button.on{ color:var(--lake); font-weight:650; }
       <div class="f col"><label>Adresse du hub</label><input data-s="hubUrl" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://…"></div>
       <div class="f col"><label for="tok">Jeton de l’application</label><input id="tok" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Collez le jeton ici"></div>
       <div class="f col"><label for="pass">Phrase secrète des contrats (8 caractères au moins)</label><input id="pass" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="La même sur chaque appareil"></div>
+      <p class="note">Sans cette phrase, les demandes du site arrivent dans l’app avec leurs dates seulement, sans nom ni coordonnées.</p>
     </div>
     <div id="demCle" hidden>
       <p class="note" style="color:var(--bad)">Les demandes du site sont chiffrées avec une clé que cette phrase secrète n’ouvre pas. Vérifiez d’abord que la phrase est la même sur chaque appareil.</p>

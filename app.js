@@ -1,6 +1,6 @@
 /* Le Chalet Sciez — application de contrats. Tout est stocké sur l'appareil (localStorage). */
 (function () {
-  const VERSION = '1.11';
+  const VERSION = '1.12';
   const $ = (q) => document.querySelector(q), $$ = (q) => Array.from(document.querySelectorAll(q));
   const { compute, check, echeances, build, fileName, eur, dmy, num } = window.Contrat;
 
@@ -39,8 +39,9 @@
   const today = () => { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
   const blank = () => ({ id: 'c' + Date.now(), etabliLe: today(), arrivee: '', depart: '', personnes: '', bebes: 0, animaux: 0, suppAnimaux: 0,
     prixNuit: S.prixNuit, basePers: S.basePers, suppPers: S.suppPers, menage: S.menage, remiseMontant: '', remiseLibelle: '', arrhesPct: S.arrhesPct, depot: S.depot, soldeJours: S.soldeJours, langue: 'fr', opt: true, suivi: {},
-    loc: { nom: '', adresse: '', cpVille: '', pays: 'France', tel: '', email: '' } });
+    loc: { prenom: '', nom: '', adresse: '', cpVille: '', pays: 'France', tel: '', email: '' } });
   const isoOf = (t) => t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+  const nomLoc = (l) => [l && l.prenom, l && l.nom].map((x) => String(x || '').trim()).filter(Boolean).join(' '); // « Camille Dupont » ; les anciens contrats n'ont que le champ nom
   const getP = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
   const setP = (o, p, v) => { const ks = p.split('.'); const l = ks.pop(); ks.reduce((x, k) => x[k], o)[l] = v; };
   const toast = (t) => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2200); };
@@ -62,7 +63,7 @@
   function stayLink(e) {
     if (e.source !== 'google' && e.source !== 'app') return null;
     const c = contracts.find((x) => x.arrivee === e.start && x.depart === e.end);
-    if (c) return { txt: 'Contrat : ' + (c.loc.nom || 'sans nom') + ' · ' + (etatTxt(c) || progTxt(c)).toLowerCase(), go: () => openForm(JSON.parse(JSON.stringify(c))) };
+    if (c) return { txt: 'Contrat : ' + (nomLoc(c.loc) || 'sans nom') + ' · ' + (etatTxt(c) || progTxt(c)).toLowerCase(), go: () => openForm(JSON.parse(JSON.stringify(c))) };
     const sh = window.Hub.data().suivi[e.start + '_' + e.end];
     if (sh) return { txt: progTxt({ suivi: sh.pts }) + ' · créer le contrat sur cet appareil', go: () => openForm(Object.assign(blank(), { arrivee: e.start, depart: e.end, suivi: Object.assign({}, sh.pts) })) };
     return { txt: 'Créer le contrat', go: () => openForm(Object.assign(blank(), { arrivee: e.start, depart: e.end })) };
@@ -75,13 +76,17 @@
   // ---------- liste ----------
   const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
   // ---------- demandes reçues du site (déposées dans le hub) ----------
-  const nomDe = (n) => { const m = String(n || '').trim().split(/\s+/); return m.length === 2 ? m[0] + ' ' + m[1].toUpperCase() : m.join(' '); }; // « Camille DUPONT » : les messages diront « Bonjour Camille »
+  // Prénom et nom d'une demande. Le site les envoie séparément ; une demande plus ancienne n'a qu'un champ « nom »,
+  // coupé en deux quand il contient exactement deux mots, gardé entier comme nom sinon.
+  const identite = (o) => { const t = (v) => String(v || '').trim().replace(/\s+/g, ' '); let p = t(o && o.prenom), n = t(o && o.nom);
+    if (!p && o && o.prenom === undefined) { const m = n.split(' '); if (m.length === 2) { p = m[0]; n = m[1]; } }
+    return { prenom: p, nom: n }; };
   const gens = (q) => [[q.adultes, 'adulte'], [q.enfants, 'enfant'], [q.animaux, 'animal', 'animaux']].filter((x) => x[0] > 0).map((x) => x[0] + ' ' + (x[0] > 1 ? x[2] || x[1] + 's' : x[1])).join(', ');
   let demN = 0;
   async function renderDem() {
     const box = $('#demBox'), el = $('#demList'), L = window.Demandes.list(), n = ++demN;
     box.hidden = !L.length; if (!L.length) { el.textContent = ''; return; }
-    const noms = await Promise.all(L.map((q) => window.Demandes.open(q.id).then((o) => (o && o.nom ? nomDe(o.nom) : ''))));
+    const noms = await Promise.all(L.map((q) => window.Demandes.open(q.id).then((o) => (o ? nomLoc(identite(o)) : ''))));
     if (n !== demN) return;
     el.textContent = '';
     L.forEach((q, i) => {
@@ -97,19 +102,26 @@
       const r = document.createElement('small'); r.textContent = q.recu ? 'reçue le ' + dmy(String(q.recu).slice(0, 10)).slice(0, 5) : ''; p.append(r);
       a.append(d, t, p); a.addEventListener('click', (e) => { e.preventDefault(); openDem(q); }); el.append(a);
     });
-    const st = window.Demandes.state, lisible = noms.some(Boolean) || !L.some((q) => q.secret);
-    $('#demNote').hidden = lisible;
-    $('#demNote').textContent = st === 'sansphrase' ? 'Pour lire le nom et les coordonnées, indiquez la phrase secrète dans les Réglages.' : 'Les coordonnées ne peuvent pas être lues sur cet appareil : la phrase secrète n’est pas la bonne. Elles sont aussi dans l’e-mail de demande.';
+    // Dire pourquoi un nom manque : c'est ce qui décide si le contrat se remplira tout seul.
+    const st = window.Demandes.state, illisible = L.some((q, i) => q.secret && !noms[i]), nues = L.some((q) => !q.secret);
+    const txt = st === 'sansphrase' ? 'Phrase secrète absente des Réglages : les demandes du site arrivent sans nom ni coordonnées. Saisissez-la une fois, la même sur chaque téléphone : les demandes suivantes rempliront le contrat en entier. Pour celles-ci, collez l’e-mail de demande dans le contrat.'
+      : illisible ? 'Les coordonnées ne peuvent pas être lues sur cet appareil : la phrase secrète n’est pas la bonne. Elles sont aussi dans l’e-mail de demande, à coller dans le contrat.'
+      : nues ? 'Une demande reçue avant la saisie de la phrase secrète n’a que ses dates : ouvrez-la et collez l’e-mail de demande pour remplir le reste.' : '';
+    $('#demNote').hidden = !txt; $('#demNote').textContent = txt;
   }
   // Une demande touchée ouvre un contrat déjà rempli ; rien n'est enregistré tant que le contrat n'est pas créé.
   async function openDem(q) {
     const o = (await window.Demandes.open(q.id)) || {}, c = blank();
     Object.assign(c, { arrivee: q.start || '', depart: q.end || '', personnes: (q.adultes || 0) + (q.enfants || 0) || '', animaux: q.animaux || 0, demande: q.id, demMsg: String(o.message || '') });
-    Object.assign(c.loc, { nom: nomDe(o.nom), email: o.email || '', tel: o.tel || '', adresse: o.adresse || '', cpVille: o.cpVille || '' });
+    Object.assign(c.loc, identite(o), { email: o.email || '', tel: o.tel || '', adresse: o.adresse || '', cpVille: o.cpVille || '' });
+    // Sans coordonnées lisibles, la demande garde ses dates et l'e-mail collé apporte le reste.
+    if (!o.email) c.demVide = q.secret ? 'Les coordonnées de cette demande ne peuvent pas être lues sur cet appareil (phrase secrète différente).'
+      : window.Demandes.state === 'sansphrase' ? 'Cette demande est arrivée sans nom ni coordonnées : la phrase secrète n’est pas saisie dans les Réglages.'
+      : 'Cette demande est arrivée sans nom ni coordonnées : aucun téléphone n’avait encore de phrase secrète quand elle a été envoyée.';
     openForm(c);
-    if (!o.email) toast(q.secret ? 'Coordonnées illisibles ici : reprenez-les dans l’e-mail' : 'Demande sans coordonnées : reprenez-les dans l’e-mail');
+    if (!o.email) toast('Demande sans coordonnées : collez l’e-mail');
   }
-  function closeDem(c) { if (!c.demande) return; window.Demandes.done(c.demande); delete c.demande; delete c.demMsg; }
+  function closeDem(c) { delete c.demVide; if (!c.demande) return; window.Demandes.done(c.demande); delete c.demande; delete c.demMsg; }
   $('#demNon').addEventListener('click', () => { if (!cur.loc.email) { toast('Adresse e-mail du voyageur manquante'); return; } openMsg('indispo', false); });
   $('#demDel').addEventListener('click', () => { if (!window.confirm('Écarter cette demande sans répondre ? Elle disparaît de la liste sur tous les appareils.')) return; closeDem(cur); toast('Demande écartée'); show('list'); });
 
@@ -127,7 +139,7 @@
       const d = document.createElement('div'); d.className = 'd'; d.append(String(Number(j) || '–'));
       const sm = document.createElement('small'); sm.textContent = MOIS[Number(m) - 1] || ''; d.append(sm);
       const n = document.createElement('div'); n.className = 'n';
-      const b = document.createElement('b'); b.textContent = c.loc.nom || 'Sans nom';
+      const b = document.createElement('b'); b.textContent = nomLoc(c.loc) || 'Sans nom';
       const sp = document.createElement('span'); sp.textContent = (y || '') + ' · ' + k.nuits + ' nuit' + (k.nuits > 1 ? 's' : '') + ' · ' + k.pers + ' pers.';
       n.append(b, sp);
       const p = document.createElement('div'); p.className = 'p'; p.textContent = eur(k.total);
@@ -142,7 +154,9 @@
     $$('#form [data-k]').forEach((i) => { const v = getP(cur, i.dataset.k); i.value = v == null ? '' : v; });
     $('#delBtn').hidden = !contracts.some((x) => x.id === cur.id);
     $('#err').hidden = true;
-    $('#pasteBox').hidden = !!cur.demande || contracts.some((x) => x.id === cur.id); $('#pasteTxt').value = '';
+    $('#pasteBox').hidden = (!!cur.demande && !cur.demVide) || contracts.some((x) => x.id === cur.id); $('#pasteTxt').value = '';
+    $('#pasteNote').hidden = !cur.demVide; $('#pasteNote').textContent = cur.demVide ? cur.demVide + ' Collez ci-dessous l’e-mail de demande reçu du site : le nom, l’adresse, le téléphone et l’e-mail se remplissent.' : '';
+    $('#demNote2').textContent = cur.demVide ? 'Les dates viennent de la demande. Si elles ne conviennent pas, répondez sans créer de contrat.' : 'Le contrat est rempli avec la demande. Si les dates ne conviennent pas, répondez sans créer de contrat.';
     $('#demForm').hidden = !cur.demande; $('#demMsg').hidden = !cur.demMsg; $('#demMsg').textContent = cur.demMsg ? 'Message du voyageur : ' + cur.demMsg : '';
     applyPrix(); applyAuto(); refresh(); showRule(); showDispo(); renderSuivi(); renderResa(); show('form');
   }
@@ -150,17 +164,20 @@
   function parseDemande(t) {
     const g = (re) => { const m = re.exec(t); return m ? m[1].trim() : ''; }, n = (re) => Math.max(0, parseInt(g(re), 10) || 0);
     const d = /S[ée]jour\s*:\s*du\s+(\d{4}-\d\d-\d\d)\s+au\s+(\d{4}-\d\d-\d\d)/i.exec(t);
-    let nom = g(/^\s*Nom\s*:\s*(.+)$/im); const email = g(/^\s*E-?mail\s*:\s*(\S+@\S+)\s*$/im), tel = g(/^\s*T[ée]l[ée]phone\s*:\s*(.+)$/im);
+    const nom = g(/^\s*Nom\s*:\s*(.+)$/im), email = g(/^\s*E-?mail\s*:\s*(\S+@\S+)\s*$/im), tel = g(/^\s*T[ée]l[ée]phone\s*:\s*(.+)$/im);
     if (!d && !nom && !email) return null;
-    const mots = nom.split(/\s+/); if (mots.length === 2) nom = mots[0] + ' ' + mots[1].toUpperCase(); // « Camille DUPONT » : les messages diront « Bonjour Camille »
+    const vide = (v) => (/^non renseign/i.test(v) ? '' : v), pr = /^\s*Pr[ée]nom\s*:/im.test(t) ? { prenom: vide(g(/^\s*Pr[ée]nom\s*:\s*(.+)$/im)) } : {}; // un e-mail d'avant les deux champs n'a pas de ligne « Prénom »
+    const msg = /^\s*Message\s*:\s*\n([\s\S]*)$/im.exec(t), message = msg && msg[1].trim() !== '(aucun)' ? msg[1].trim() : '';
     return { arrivee: d ? d[1] : '', depart: d ? d[2] : '', personnes: n(/^\s*Adultes\s*:\s*(\d+)/im) + n(/^\s*Enfants\s*:\s*(\d+)/im) || '', animaux: n(/^\s*Animaux\s*:\s*(\d+)/im),
-      loc: { nom, email, tel: /non renseign/i.test(tel) ? '' : tel } };
+      message, loc: Object.assign(identite(Object.assign({ nom }, pr)), { email, tel: vide(tel), adresse: vide(g(/^\s*Adresse\s*:\s*(.+)$/im)), cpVille: vide(g(/^\s*Code postal et ville\s*:\s*(.+)$/im)) }) };
   }
   $('#pasteBtn').addEventListener('click', () => {
     const d = parseDemande($('#pasteTxt').value);
     if (!d) { toast('Je ne reconnais pas cette demande'); return; }
     const c = blank(); c.id = cur.id; Object.assign(c, { arrivee: d.arrivee, depart: d.depart, personnes: d.personnes, animaux: d.animaux }); Object.assign(c.loc, d.loc);
-    openForm(c); toast('Contrat rempli : vérifiez, puis complétez l’adresse');
+    // Demande du site arrivée sans coordonnées : elle reste liée au contrat, et ses dates font foi si l'e-mail n'en donne pas.
+    if (cur.demande) Object.assign(c, { demande: cur.demande, demMsg: d.message || cur.demMsg || '', arrivee: d.arrivee || cur.arrivee, depart: d.depart || cur.depart, personnes: d.personnes || cur.personnes, animaux: d.arrivee ? d.animaux : cur.animaux });
+    openForm(c); toast(c.loc.adresse ? 'Contrat rempli : vérifiez avant de créer' : 'Contrat rempli : vérifiez, puis complétez l’adresse');
   });
   // ---------- disponibilité : les dates du contrat sont comparées à tous les calendriers du hub ----------
   let dispoN = 0, dispoPris = false;
