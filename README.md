@@ -16,6 +16,12 @@ Installation sur iPhone : ouvrir l'adresse du site dans Safari, bouton Partager,
 - **Solde.** Pour les nouveaux contrats, le solde est dû 21 jours avant l'arrivée (réglage « Solde dû »). Le nombre de jours est figé dans le contrat à sa création. Si cette date est déjà passée quand le contrat est établi, le solde reste dû le jour de l'arrivée.
 - **Messages.** `messages.js` contient sept modèles en français et en anglais (envoi du contrat, dates non disponibles, relance, confirmation, rappel du solde, informations d'arrivée, après le séjour). L'app remplit le modèle avec les valeurs du contrat et l'ouvre dans la messagerie de l'appareil, avec le PDF joint pour l'envoi du contrat. Elle n'envoie rien elle-même. Les modèles et l'IBAN se règlent dans Réglages et restent sur l'appareil.
 
+### Prénom et nom séparés, demande sans coordonnées (version 1.12)
+
+- **Deux champs.** Le locataire a un champ Prénom et un champ Nom, comme le formulaire du site. Une demande du site remplit chacun d'eux. Un contrat plus ancien, qui n'a que le champ nom, reste lisible tel quel ; une demande ou un e-mail d'avant les deux champs est réparti quand il contient exactement deux mots.
+- **Demande arrivée sans coordonnées.** Le site ne dépose le nom et les coordonnées que s'il trouve dans le hub la clé publiée par un téléphone qui a une phrase secrète. Sinon la demande n'a que ses dates. L'app le dit dans la liste et dans le contrat, et propose d'y coller l'e-mail de demande : prénom, nom, e-mail, téléphone, adresse et message se remplissent, la demande reste liée au contrat.
+- **E-mail collé.** Les lignes « Prénom », « Adresse » et « Code postal et ville » de l'e-mail sont reprises elles aussi.
+
 ### Demandes du site reçues dans l'app (version 1.9)
 
 - **Arrivée.** Une demande faite sur le site est déposée dans le hub par la fonction d'envoi du site, en plus de l'e-mail. Elle apparaît en tête de l'onglet Contrats, sous « Demandes reçues ». La toucher ouvre un contrat déjà rempli (dates, personnes, animaux, nom, e-mail, téléphone, adresse), avec la disponibilité vérifiée. Rien n'est enregistré tant que le contrat n'est pas créé.

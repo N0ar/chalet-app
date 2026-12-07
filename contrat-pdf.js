@@ -133,7 +133,7 @@
         { table: { widths: ['*', 8, '*'], body: [[
           card('Le bailleur', 'The lessor · El arrendador', [['Nom', 'Name · Nombre', b.nom], ['Adresse', 'Address · Dirección', [b.adresse1, b.adresse2].filter(Boolean).join('\n')], ['Téléphone', 'Phone · Teléfono', b.tel]].concat(emails ? [['E-mail', '', emails]] : [])),
           { text: '', border: none },
-          card('Le locataire', 'The tenant · El arrendatario', [['Nom, prénom', 'Name · Nombre', L.nom], ['Adresse', 'Address · Dirección', locAdr || '—'], ['Téléphone', 'Phone · Teléfono', L.tel || '—'], ['E-mail', '', L.email || '—'], ['Occupants', 'Guests · Personas', persTxt]])]] },
+          card('Le locataire', 'The tenant · El arrendatario', [['Nom, prénom', 'Name · Nombre', [L.nom, L.prenom].map((x) => String(x || '').trim()).filter(Boolean).join(' ')], ['Adresse', 'Address · Dirección', locAdr || '—'], ['Téléphone', 'Phone · Teléfono', L.tel || '—'], ['E-mail', '', L.email || '—'], ['Occupants', 'Guests · Personas', persTxt]])]] },
           layout: boxed }]),
 
       sec([h(2, 'Le logement loué', 'The property · El alojamiento'),
@@ -213,7 +213,7 @@
         sigBox('LE BAILLEUR', 'THE LESSOR · EL ARRENDADOR', b.nom, 'Fait à Sciez, le ' + dmy(c.etabliLe),
           [{ text: 'Lu et approuvé', italics: true, fontSize: 8.4, color: C.ink }], s.signature),
         { text: '', border: none },
-        sigBox('LE LOCATAIRE', 'THE TENANT · EL ARRENDATARIO', L.nom, 'Fait à ____________________ , le ____ / ____ / ________',
+        sigBox('LE LOCATAIRE', 'THE TENANT · EL ARRENDATARIO', [L.prenom, L.nom].map((x) => String(x || '').trim()).filter(Boolean).join(' '), 'Fait à ____________________ , le ____ / ____ / ________',
           [{ text: 'Mention manuscrite « Lu et approuvé », puis signature', fontSize: 7.2, color: C.mute }, { text: 'Handwritten “Read and approved”, then signature · Mención manuscrita «Leído y conforme» y firma', fontSize: 6.2, color: C.mute }], '')]] }, layout: boxed, margin: [0, 12, 0, 0] },
         { text: 'Contrat établi en deux exemplaires, un pour chaque partie.  ·  Made in two copies, one for each party.  ·  Hecho en dos ejemplares, uno para cada parte.', fontSize: 6.9, color: C.mute, margin: [0, 6, 0, 0] }])
     ];
