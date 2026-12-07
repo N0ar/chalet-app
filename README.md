@@ -16,6 +16,11 @@ Installation sur iPhone : ouvrir l'adresse du site dans Safari, bouton Partager,
 - **Solde.** Pour les nouveaux contrats, le solde est dû 21 jours avant l'arrivée (réglage « Solde dû »). Le nombre de jours est figé dans le contrat à sa création. Si cette date est déjà passée quand le contrat est établi, le solde reste dû le jour de l'arrivée.
 - **Messages.** `messages.js` contient sept modèles en français et en anglais (envoi du contrat, dates non disponibles, relance, confirmation, rappel du solde, informations d'arrivée, après le séjour). L'app remplit le modèle avec les valeurs du contrat et l'ouvre dans la messagerie de l'appareil, avec le PDF joint pour l'envoi du contrat. Elle n'envoie rien elle-même. Les modèles et l'IBAN se règlent dans Réglages et restent sur l'appareil.
 
+### Phrase secrète tapée au clavier (version 1.13)
+
+- **Le défaut.** Jusqu'à la version 1.12, la clé de réception des demandes (et les contrats chiffrés) pouvait être créée pendant la saisie de la phrase secrète, dès le huitième caractère : elle était alors chiffrée avec le début de la phrase, et plus aucun appareil ne pouvait l'ouvrir avec la phrase complète. Les demandes arrivaient chiffrées mais illisibles.
+- **La correction.** La phrase n'est utilisée qu'une fois le champ quitté. Si la clé du hub s'ouvre avec un début de la phrase actuelle, l'app la republie d'elle-même, chiffrée avec la phrase entière : les demandes déjà reçues redeviennent lisibles sur tous les appareils. Un contrat du hub chiffré de la même façon est renvoyé par l'appareil qui en a la copie.
+
 ### Prénom et nom séparés, demande sans coordonnées (version 1.12)
 
 - **Deux champs.** Le locataire a un champ Prénom et un champ Nom, comme le formulaire du site. Une demande du site remplit chacun d'eux. Un contrat plus ancien, qui n'a que le champ nom, reste lisible tel quel ; une demande ou un e-mail d'avant les deux champs est réparti quand il contient exactement deux mots.

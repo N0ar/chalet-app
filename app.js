@@ -1,6 +1,6 @@
 /* Le Chalet Sciez — application de contrats. Tout est stocké sur l'appareil (localStorage). */
 (function () {
-  const VERSION = '1.12';
+  const VERSION = '1.13';
   const $ = (q) => document.querySelector(q), $$ = (q) => Array.from(document.querySelectorAll(q));
   const { compute, check, echeances, build, fileName, eur, dmy, num } = window.Contrat;
 
@@ -229,7 +229,7 @@
     return ch;
   }
   // ---------- contrats partagés, chiffrés avec la phrase secrète ----------
-  let cBusy = false, cAgain = false, cState = 'local';
+  let cBusy = false, cAgain = false, cState = 'local'; const cVu = {};
   const stamp = () => new Date().toISOString();
   function noteC() {
     $('#cNote').textContent = cState === 'ok' ? 'Contrats partagés via le hub, chiffrés avec votre phrase secrète.'
@@ -252,7 +252,11 @@
         if (loc) contracts[i] = c; else contracts.push(c); changed = true;
       }
       for (const c of contracts) { // de l'appareil vers le hub
-        const it = items[c.id]; if (it && String(it.maj || '') >= (c.maj || '')) continue;
+        const it = items[c.id];
+        // Même version des deux côtés : vérifier une fois que le bloc du hub s'ouvre avec la phrase actuelle. Jusqu'à la 1.12,
+        // il pouvait avoir été chiffré pendant la saisie de la phrase ; il est alors renvoyé, chiffré avec la phrase entière.
+        if (it && !it.del && it.ct && String(it.maj || '') === (c.maj || '') && !cVu[it.ct]) { cVu[it.ct] = 1; try { await window.Coffre.dec(it); } catch (e) { up[c.id] = Object.assign({ maj: c.maj }, await window.Coffre.enc(Object.assign({}, c, { suivi: undefined }))); continue; } }
+        if (it && String(it.maj || '') >= (c.maj || '')) continue;
         if (!c.maj) { c.maj = stamp(); changed = true; }
         const plain = Object.assign({}, c); delete plain.suivi;
         up[c.id] = Object.assign({ maj: c.maj }, await window.Coffre.enc(plain));
@@ -457,7 +461,11 @@
   $('#tplReset').addEventListener('click', () => { S.messages = Object.assign({}, S.messages); delete S.messages[tKey()]; store.set('chalet.settings', S); renderTpl(); toast('Modèle d’origine rétabli'); });
   $('#v-set').addEventListener('input', (e) => { const i = e.target; if (!i.dataset.s) return; setP(S, i.dataset.s, i.value); store.set('chalet.settings', S); if (i.dataset.s === 'hubUrl') { window.Agenda.reset(); window.Hub.init(S.hubUrl); } });
   $('#tok').addEventListener('input', (e) => { window.Agenda.token.set(e.target.value.trim()); window.Agenda.reset(); });
-  $('#pass').addEventListener('input', (e) => { window.Coffre.pass.set(e.target.value); window.Demandes.ensureKey().then(() => noteD()); });
+  // La phrase secrète n'est utilisée (clé de réception, contrats chiffrés) qu'une fois sa saisie terminée, champ quitté.
+  const saisie = () => document.activeElement === $('#pass');
+  const passFini = () => { syncContracts(); window.Demandes.ensureKey(true).then(() => { renderDem(); noteD(); }); };
+  $('#pass').addEventListener('input', (e) => { window.Coffre.pass.set(e.target.value); });
+  $('#pass').addEventListener('blur', () => setTimeout(passFini, 0));
   $('#topBtn').addEventListener('click', () => { if (window.Hub.ready) window.Hub.sync(); else syncContracts(); });
   // Signature : seul le trait est gardé, sur fond transparent (signature.js). sigNet = 1 quand c'est fait.
   const poseSig = (png, msg) => { if (!png) { toast('Signature introuvable dans cette image'); return; } S.signature = png; S.sigNet = 1; store.set('chalet.settings', S); renderSettings(); if (msg) toast(msg); };
@@ -496,7 +504,7 @@
   // ---------- démarrage ----------
   $('#logo').src = window.ASSETS.logo;
   window.Hub.init(S.hubUrl);
-  window.Hub.on(() => { if (reconcile() && $('#v-list').classList.contains('on')) renderList(); if (!window.Hub.busy) { syncContracts(); window.Demandes.ensureKey().then(() => { renderDem(); noteD(); }); } });
+  window.Hub.on(() => { if (reconcile() && $('#v-list').classList.contains('on')) renderList(); if (!window.Hub.busy && !saisie()) { syncContracts(); window.Demandes.ensureKey(true).then(() => { renderDem(); noteD(); }); } });
   noteC();
   const noteD = () => { $('#demCle').hidden = window.Demandes.state !== 'illisible'; };
   $('#demCleBtn').addEventListener('click', async () => { if (!window.confirm('Créer une nouvelle clé de réception ? Les coordonnées des demandes déjà reçues ne seront plus lisibles dans l’app (elles restent dans les e-mails).')) return; await window.Demandes.renew(); noteD(); toast('Nouvelle clé de réception'); });
